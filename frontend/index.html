@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>WorldCereal India — Field-Level Crop Intelligence Console</title>
+  <link rel="stylesheet" href="/vendor/maplibre-gl/maplibre-gl.css" />
+  <link rel="stylesheet" href="/src/app.css" />
+</head>
+<body>
+  <!-- Intro Scrim -->
+  <div id="intro" class="intro">
+    <div class="intro-card">
+      <div class="intro-eyebrow label">Agricultural Remote-Sensing Survey Console</div>
+      <h1>WorldCereal <em>India</em></h1>
+      <p>Hierarchical satellite drill-down across India: State ➔ District ➔ Village ➔ Field Parcels with SAM 2 boundary auto-segmentation and CatBoost crop classification.</p>
+      <div class="intro-coverage">
+        <span>36 States &amp; UTs</span> — complete district coverage<br />
+        <span>SAM 2 Auto-Segmentation</span> <i>·</i> <span>CatBoost ML</span> <i>·</i> <span>24 Physical Features</span>
+      </div>
+      <button id="intro-enter">Open the console</button>
+    </div>
+  </div>
+
+  <header class="topbar">
+    <div class="brand">
+      <span class="wordmark">WorldCereal<b>·</b>India</span>
+      <!-- Populated by setTrail(): every crumb but the last is a button that drops back -->
+      <nav class="crumbs" id="crumbs" aria-label="Selected area"></nav>
+    </div>
+    <div class="controls">
+      <div class="readout">
+        <span class="label">Engine</span>
+        <span class="badge" id="data-status-badge">CatBoost · SAM 2</span>
+      </div>
+      <button id="reset-btn" class="ghost-btn" title="Clear selection and return to Globe">
+        Clear selection <kbd>Esc</kbd>
+      </button>
+    </div>
+  </header>
+
+  <main class="layout">
+    <div id="map">
+      <div id="basemap-selector" class="basemap-selector" role="group" aria-label="Satellite and Map Basemap Selection">
+        <button type="button" class="basemap-btn active" data-basemap="google_satellite" title="Google Sub-meter High-Resolution Satellite">🛰️ Satellite</button>
+        <button type="button" class="basemap-btn" data-basemap="google_hybrid" title="High-Res Satellite + Village &amp; Road Labels">🏷️ Hybrid</button>
+        <button type="button" class="basemap-btn" data-basemap="esri_clarity" title="Esri Clarity Satellite (Cloud-Free)">🌐 Clarity</button>
+        <button type="button" class="basemap-btn" data-basemap="dark" title="Dark Survey Canvas (Zero Watermark)">🌑 Dark</button>
+      </div>
+    </div>
+
+    <section class="panel" id="side-panel">
+      <div id="empty-state" class="empty-state">
+        <span class="label">Navigation</span>
+        Click on <strong>India</strong> on the 3D globe to outline all 36 States &amp; UTs.
+        <div class="empty-note">
+          Select any state to inspect districts, then click into a district to launch high-resolution satellite imagery and automated SAM 2 parcel segmentation.
+        </div>
+      </div>
+      <div id="cards-root"></div>
+    </section>
+  </main>
+
+  <script src="/vendor/maplibre-gl/maplibre-gl.js"></script>
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>
