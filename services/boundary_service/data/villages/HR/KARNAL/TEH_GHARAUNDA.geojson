@@ -1,0 +1,286 @@
+{
+  "type": "FeatureCollection",
+  "name": "Villages_Gharaunda_Tehsil",
+  "features": [
+    {
+      "type": "Feature",
+      "id": "VIL_GHARAUNDA_RURAL",
+      "properties": {
+        "village_code": "VIL_GHARAUNDA_RURAL",
+        "village_name": "Gharaunda Rural",
+        "tehsil_code": "TEH_GHARAUNDA",
+        "district_code": "KARNAL",
+        "state_code": "HR",
+        "population": 6800,
+        "area_ha": 1400,
+        "primary_crop": "wheat"
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[
+          [76.8350, 29.5200],
+          [76.8520, 29.5180],
+          [76.8620, 29.5250],
+          [76.8660, 29.5360],
+          [76.8600, 29.5450],
+          [76.8480, 29.5490],
+          [76.8360, 29.5440],
+          [76.8320, 29.5340],
+          [76.8350, 29.5200]
+        ]]
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "VIL_NAINAKHERI",
+      "properties": {
+        "village_code": "VIL_NAINAKHERI",
+        "village_name": "Nainakheri",
+        "tehsil_code": "TEH_GHARAUNDA",
+        "district_code": "KARNAL",
+        "state_code": "HR",
+        "population": 3100,
+        "area_ha": 720,
+        "primary_crop": "rice"
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[
+          [76.8660, 29.5360],
+          [76.8800, 29.5340],
+          [76.8900, 29.5400],
+          [76.8930, 29.5500],
+          [76.8880, 29.5580],
+          [76.8760, 29.5610],
+          [76.8660, 29.5560],
+          [76.8620, 29.5460],
+          [76.8660, 29.5360]
+        ]]
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "VIL_MUNAK",
+      "properties": {
+        "village_code": "VIL_MUNAK",
+        "village_name": "Munak",
+        "tehsil_code": "TEH_GHARAUNDA",
+        "district_code": "KARNAL",
+        "state_code": "HR",
+        "population": 7200,
+        "area_ha": 1600,
+        "primary_crop": "sugarcane"
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[
+          [76.8930, 29.5500],
+          [76.9080, 29.5480],
+          [76.9180, 29.5550],
+          [76.9220, 29.5660],
+          [76.9160, 29.5750],
+          [76.9040, 29.5780],
+          [76.8940, 29.5720],
+          [76.8880, 29.5620],
+          [76.8930, 29.5500]
+        ]]
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "VIL_BARSAT",
+      "properties": {
+        "village_code": "VIL_BARSAT",
+        "village_name": "Barsat",
+        "tehsil_code": "TEH_GHARAUNDA",
+        "district_code": "KARNAL",
+        "state_code": "HR",
+        "population": 2800,
+        "area_ha": 640,
+        "primary_crop": "wheat"
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[
+          [76.8200, 29.5500],
+          [76.8340, 29.5480],
+          [76.8440, 29.5540],
+          [76.8460, 29.5640],
+          [76.8400, 29.5720],
+          [76.8280, 29.5750],
+          [76.8180, 29.5700],
+          [76.8160, 29.5600],
+          [76.8200, 29.5500]
+        ]]
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "VIL_SIWAN",
+      "properties": {
+        "village_code": "VIL_SIWAN",
+        "village_name": "Siwan",
+        "tehsil_code": "TEH_GHARAUNDA",
+        "district_code": "KARNAL",
+        "state_code": "HR",
+        "population": 4100,
+        "area_ha": 950,
+        "primary_crop": "mustard"
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[
+          [76.8440, 29.5540],
+          [76.8580, 29.5520],
+          [76.8680, 29.5580],
+          [76.8700, 29.5680],
+          [76.8640, 29.5760],
+          [76.8520, 29.5790],
+          [76.8420, 29.5740],
+          [76.8400, 29.5640],
+          [76.8440, 29.5540]
+        ]]
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "VIL_MANGALPUR",
+      "properties": {
+        "village_code": "VIL_MANGALPUR",
+        "village_name": "Mangalpur",
+        "tehsil_code": "TEH_GHARAUNDA",
+        "district_code": "KARNAL",
+        "state_code": "HR",
+        "population": 2200,
+        "area_ha": 500,
+        "primary_crop": "rice"
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[
+          [76.8680, 29.5580],
+          [76.8800, 29.5560],
+          [76.8880, 29.5620],
+          [76.8900, 29.5700],
+          [76.8850, 29.5780],
+          [76.8740, 29.5800],
+          [76.8660, 29.5750],
+          [76.8640, 29.5660],
+          [76.8680, 29.5580]
+        ]]
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "VIL_KALWA",
+      "properties": {
+        "village_code": "VIL_KALWA",
+        "village_name": "Kalwa",
+        "tehsil_code": "TEH_GHARAUNDA",
+        "district_code": "KARNAL",
+        "state_code": "HR",
+        "population": 1800,
+        "area_ha": 420,
+        "primary_crop": "wheat"
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[
+          [76.7900, 29.5050],
+          [76.8050, 29.5020],
+          [76.8150, 29.5080],
+          [76.8180, 29.5180],
+          [76.8120, 29.5260],
+          [76.8000, 29.5290],
+          [76.7900, 29.5240],
+          [76.7870, 29.5150],
+          [76.7900, 29.5050]
+        ]]
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "VIL_DAHA",
+      "properties": {
+        "village_code": "VIL_DAHA",
+        "village_name": "Daha",
+        "tehsil_code": "TEH_GHARAUNDA",
+        "district_code": "KARNAL",
+        "state_code": "HR",
+        "population": 3400,
+        "area_ha": 780,
+        "primary_crop": "sugarcane"
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[
+          [76.8150, 29.5080],
+          [76.8300, 29.5060],
+          [76.8400, 29.5120],
+          [76.8420, 29.5220],
+          [76.8360, 29.5300],
+          [76.8240, 29.5330],
+          [76.8140, 29.5280],
+          [76.8120, 29.5180],
+          [76.8150, 29.5080]
+        ]]
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "VIL_DEVI_NAGAR",
+      "properties": {
+        "village_code": "VIL_DEVI_NAGAR",
+        "village_name": "Devi Nagar",
+        "tehsil_code": "TEH_GHARAUNDA",
+        "district_code": "KARNAL",
+        "state_code": "HR",
+        "population": 4600,
+        "area_ha": 1080,
+        "primary_crop": "rice"
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[
+          [76.9040, 29.5780],
+          [76.9200, 29.5760],
+          [76.9300, 29.5830],
+          [76.9340, 29.5940],
+          [76.9280, 29.6030],
+          [76.9160, 29.6060],
+          [76.9060, 29.6000],
+          [76.9020, 29.5900],
+          [76.9040, 29.5780]
+        ]]
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "VIL_JALMANA",
+      "properties": {
+        "village_code": "VIL_JALMANA",
+        "village_name": "Jalmana",
+        "tehsil_code": "TEH_GHARAUNDA",
+        "district_code": "KARNAL",
+        "state_code": "HR",
+        "population": 2900,
+        "area_ha": 680,
+        "primary_crop": "wheat"
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[
+          [76.9300, 29.5830],
+          [76.9400, 29.5810],
+          [76.9480, 29.5880],
+          [76.9500, 29.5980],
+          [76.9440, 29.6060],
+          [76.9340, 29.6090],
+          [76.9260, 29.6040],
+          [76.9240, 29.5940],
+          [76.9300, 29.5830]
+        ]]
+      }
+    }
+  ]
+}

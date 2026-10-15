@@ -1,0 +1,230 @@
+{
+  "type": "FeatureCollection",
+  "name": "Villages_Indri_Tehsil",
+  "features": [
+    {
+      "type": "Feature",
+      "id": "VIL_INDRI_RURAL",
+      "properties": {
+        "village_code": "VIL_INDRI_RURAL",
+        "village_name": "Indri Rural",
+        "tehsil_code": "TEH_INDRI",
+        "district_code": "KARNAL",
+        "state_code": "HR",
+        "population": 9200,
+        "area_ha": 1600,
+        "primary_crop": "wheat"
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[
+          [77.0800, 29.7200],
+          [77.0960, 29.7180],
+          [77.1060, 29.7250],
+          [77.1100, 29.7360],
+          [77.1050, 29.7450],
+          [77.0940, 29.7490],
+          [77.0830, 29.7440],
+          [77.0780, 29.7340],
+          [77.0800, 29.7200]
+        ]]
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "VIL_PUNDRI_BORDER",
+      "properties": {
+        "village_code": "VIL_PUNDRI_BORDER",
+        "village_name": "Pundri Border",
+        "tehsil_code": "TEH_INDRI",
+        "district_code": "KARNAL",
+        "state_code": "HR",
+        "population": 5600,
+        "area_ha": 1200,
+        "primary_crop": "rice"
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[
+          [77.1060, 29.7250],
+          [77.1220, 29.7220],
+          [77.1320, 29.7300],
+          [77.1360, 29.7400],
+          [77.1300, 29.7490],
+          [77.1180, 29.7520],
+          [77.1080, 29.7460],
+          [77.1050, 29.7360],
+          [77.1060, 29.7250]
+        ]]
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "VIL_CHHAPRA",
+      "properties": {
+        "village_code": "VIL_CHHAPRA",
+        "village_name": "Chhapra",
+        "tehsil_code": "TEH_INDRI",
+        "district_code": "KARNAL",
+        "state_code": "HR",
+        "population": 3800,
+        "area_ha": 880,
+        "primary_crop": "sugarcane"
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[
+          [77.1320, 29.7300],
+          [77.1480, 29.7280],
+          [77.1580, 29.7360],
+          [77.1600, 29.7460],
+          [77.1540, 29.7540],
+          [77.1420, 29.7570],
+          [77.1320, 29.7510],
+          [77.1300, 29.7400],
+          [77.1320, 29.7300]
+        ]]
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "VIL_GONDER",
+      "properties": {
+        "village_code": "VIL_GONDER",
+        "village_name": "Gonder",
+        "tehsil_code": "TEH_INDRI",
+        "district_code": "KARNAL",
+        "state_code": "HR",
+        "population": 4200,
+        "area_ha": 960,
+        "primary_crop": "mustard"
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[
+          [77.0940, 29.7490],
+          [77.1080, 29.7460],
+          [77.1180, 29.7530],
+          [77.1200, 29.7640],
+          [77.1140, 29.7720],
+          [77.1020, 29.7750],
+          [77.0920, 29.7690],
+          [77.0900, 29.7580],
+          [77.0940, 29.7490]
+        ]]
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "VIL_PHARAL",
+      "properties": {
+        "village_code": "VIL_PHARAL",
+        "village_name": "Pharal",
+        "tehsil_code": "TEH_INDRI",
+        "district_code": "KARNAL",
+        "state_code": "HR",
+        "population": 2400,
+        "area_ha": 560,
+        "primary_crop": "wheat"
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[
+          [77.1180, 29.7530],
+          [77.1340, 29.7500],
+          [77.1440, 29.7580],
+          [77.1460, 29.7680],
+          [77.1400, 29.7760],
+          [77.1280, 29.7790],
+          [77.1180, 29.7730],
+          [77.1160, 29.7630],
+          [77.1180, 29.7530]
+        ]]
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "VIL_SAMLEHRI",
+      "properties": {
+        "village_code": "VIL_SAMLEHRI",
+        "village_name": "Samlehri",
+        "tehsil_code": "TEH_INDRI",
+        "district_code": "KARNAL",
+        "state_code": "HR",
+        "population": 3500,
+        "area_ha": 800,
+        "primary_crop": "rice"
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[
+          [77.1020, 29.7750],
+          [77.1160, 29.7720],
+          [77.1260, 29.7800],
+          [77.1280, 29.7900],
+          [77.1220, 29.7980],
+          [77.1100, 29.8010],
+          [77.1000, 29.7950],
+          [77.0980, 29.7850],
+          [77.1020, 29.7750]
+        ]]
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "VIL_DARAR",
+      "properties": {
+        "village_code": "VIL_DARAR",
+        "village_name": "Darar",
+        "tehsil_code": "TEH_INDRI",
+        "district_code": "KARNAL",
+        "state_code": "HR",
+        "population": 2800,
+        "area_ha": 640,
+        "primary_crop": "cotton"
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[
+          [77.1260, 29.7800],
+          [77.1400, 29.7780],
+          [77.1500, 29.7860],
+          [77.1520, 29.7960],
+          [77.1460, 29.8040],
+          [77.1340, 29.8070],
+          [77.1240, 29.8010],
+          [77.1220, 29.7910],
+          [77.1260, 29.7800]
+        ]]
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "VIL_BALU",
+      "properties": {
+        "village_code": "VIL_BALU",
+        "village_name": "Balu",
+        "tehsil_code": "TEH_INDRI",
+        "district_code": "KARNAL",
+        "state_code": "HR",
+        "population": 6100,
+        "area_ha": 1350,
+        "primary_crop": "wheat"
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[
+          [77.1500, 29.7860],
+          [77.1660, 29.7840],
+          [77.1760, 29.7920],
+          [77.1780, 29.8020],
+          [77.1720, 29.8100],
+          [77.1600, 29.8130],
+          [77.1500, 29.8070],
+          [77.1480, 29.7960],
+          [77.1500, 29.7860]
+        ]]
+      }
+    }
+  ]
+}

@@ -1,0 +1,202 @@
+{
+  "type": "FeatureCollection",
+  "name": "Villages_Nilokheri_Tehsil",
+  "features": [
+    {
+      "type": "Feature",
+      "id": "VIL_NILOKHERI_RURAL",
+      "properties": {
+        "village_code": "VIL_NILOKHERI_RURAL",
+        "village_name": "Nilokheri Rural",
+        "tehsil_code": "TEH_NILOKHERI",
+        "district_code": "KARNAL",
+        "state_code": "HR",
+        "population": 12000,
+        "area_ha": 2200,
+        "primary_crop": "wheat"
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[
+          [76.9200, 29.7400],
+          [76.9380, 29.7380],
+          [76.9480, 29.7440],
+          [76.9520, 29.7560],
+          [76.9460, 29.7650],
+          [76.9340, 29.7680],
+          [76.9220, 29.7630],
+          [76.9180, 29.7520],
+          [76.9200, 29.7400]
+        ]]
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "VIL_NISSING",
+      "properties": {
+        "village_code": "VIL_NISSING",
+        "village_name": "Nissing",
+        "tehsil_code": "TEH_NILOKHERI",
+        "district_code": "KARNAL",
+        "state_code": "HR",
+        "population": 8400,
+        "area_ha": 1800,
+        "primary_crop": "rice"
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[
+          [76.9480, 29.7440],
+          [76.9640, 29.7420],
+          [76.9740, 29.7490],
+          [76.9770, 29.7600],
+          [76.9710, 29.7690],
+          [76.9580, 29.7720],
+          [76.9480, 29.7660],
+          [76.9460, 29.7560],
+          [76.9480, 29.7440]
+        ]]
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "VIL_MADHUBAN",
+      "properties": {
+        "village_code": "VIL_MADHUBAN",
+        "village_name": "Madhuban",
+        "tehsil_code": "TEH_NILOKHERI",
+        "district_code": "KARNAL",
+        "state_code": "HR",
+        "population": 5600,
+        "area_ha": 1250,
+        "primary_crop": "sugarcane"
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[
+          [76.9340, 29.7680],
+          [76.9500, 29.7660],
+          [76.9600, 29.7730],
+          [76.9620, 29.7840],
+          [76.9560, 29.7920],
+          [76.9440, 29.7950],
+          [76.9340, 29.7890],
+          [76.9310, 29.7790],
+          [76.9340, 29.7680]
+        ]]
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "VIL_DAHA_N",
+      "properties": {
+        "village_code": "VIL_DAHA_N",
+        "village_name": "Daha North",
+        "tehsil_code": "TEH_NILOKHERI",
+        "district_code": "KARNAL",
+        "state_code": "HR",
+        "population": 3200,
+        "area_ha": 720,
+        "primary_crop": "wheat"
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[
+          [76.9600, 29.7730],
+          [76.9760, 29.7710],
+          [76.9860, 29.7780],
+          [76.9880, 29.7880],
+          [76.9820, 29.7960],
+          [76.9700, 29.7990],
+          [76.9600, 29.7930],
+          [76.9580, 29.7830],
+          [76.9600, 29.7730]
+        ]]
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "VIL_RAHRA",
+      "properties": {
+        "village_code": "VIL_RAHRA",
+        "village_name": "Rahra",
+        "tehsil_code": "TEH_NILOKHERI",
+        "district_code": "KARNAL",
+        "state_code": "HR",
+        "population": 2900,
+        "area_ha": 660,
+        "primary_crop": "mustard"
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[
+          [76.9860, 29.7780],
+          [77.0020, 29.7760],
+          [77.0120, 29.7830],
+          [77.0140, 29.7930],
+          [77.0080, 29.8010],
+          [76.9960, 29.8040],
+          [76.9860, 29.7980],
+          [76.9840, 29.7880],
+          [76.9860, 29.7780]
+        ]]
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "VIL_ANDHERI",
+      "properties": {
+        "village_code": "VIL_ANDHERI",
+        "village_name": "Andheri",
+        "tehsil_code": "TEH_NILOKHERI",
+        "district_code": "KARNAL",
+        "state_code": "HR",
+        "population": 4100,
+        "area_ha": 940,
+        "primary_crop": "rice"
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[
+          [76.8900, 29.7100],
+          [76.9060, 29.7080],
+          [76.9160, 29.7150],
+          [76.9180, 29.7260],
+          [76.9120, 29.7340],
+          [76.9000, 29.7370],
+          [76.8900, 29.7310],
+          [76.8880, 29.7200],
+          [76.8900, 29.7100]
+        ]]
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "VIL_KHERI_GULAM_ALI",
+      "properties": {
+        "village_code": "VIL_KHERI_GULAM_ALI",
+        "village_name": "Kheri Gulam Ali",
+        "tehsil_code": "TEH_NILOKHERI",
+        "district_code": "KARNAL",
+        "state_code": "HR",
+        "population": 3700,
+        "area_ha": 850,
+        "primary_crop": "wheat"
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[
+          [76.9160, 29.7150],
+          [76.9300, 29.7130],
+          [76.9400, 29.7200],
+          [76.9420, 29.7310],
+          [76.9360, 29.7390],
+          [76.9240, 29.7420],
+          [76.9140, 29.7360],
+          [76.9120, 29.7260],
+          [76.9160, 29.7150]
+        ]]
+      }
+    }
+  ]
+}

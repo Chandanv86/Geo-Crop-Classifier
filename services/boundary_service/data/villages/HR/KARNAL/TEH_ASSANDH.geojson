@@ -1,0 +1,202 @@
+{
+  "type": "FeatureCollection",
+  "name": "Villages_Assandh_Tehsil",
+  "features": [
+    {
+      "type": "Feature",
+      "id": "VIL_ASSANDH_RURAL",
+      "properties": {
+        "village_code": "VIL_ASSANDH_RURAL",
+        "village_name": "Assandh Rural",
+        "tehsil_code": "TEH_ASSANDH",
+        "district_code": "KARNAL",
+        "state_code": "HR",
+        "population": 11200,
+        "area_ha": 2000,
+        "primary_crop": "wheat"
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[
+          [76.7200, 29.5400],
+          [76.7380, 29.5370],
+          [76.7480, 29.5440],
+          [76.7520, 29.5560],
+          [76.7460, 29.5650],
+          [76.7340, 29.5690],
+          [76.7220, 29.5640],
+          [76.7180, 29.5530],
+          [76.7200, 29.5400]
+        ]]
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "VIL_KIRMACH",
+      "properties": {
+        "village_code": "VIL_KIRMACH",
+        "village_name": "Kirmach",
+        "tehsil_code": "TEH_ASSANDH",
+        "district_code": "KARNAL",
+        "state_code": "HR",
+        "population": 4800,
+        "area_ha": 1100,
+        "primary_crop": "rice"
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[
+          [76.7480, 29.5440],
+          [76.7640, 29.5420],
+          [76.7740, 29.5490],
+          [76.7770, 29.5600],
+          [76.7710, 29.5690],
+          [76.7580, 29.5720],
+          [76.7480, 29.5660],
+          [76.7460, 29.5560],
+          [76.7480, 29.5440]
+        ]]
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "VIL_SALWAN",
+      "properties": {
+        "village_code": "VIL_SALWAN",
+        "village_name": "Salwan",
+        "tehsil_code": "TEH_ASSANDH",
+        "district_code": "KARNAL",
+        "state_code": "HR",
+        "population": 3200,
+        "area_ha": 740,
+        "primary_crop": "mustard"
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[
+          [76.7740, 29.5490],
+          [76.7900, 29.5470],
+          [76.8000, 29.5540],
+          [76.8030, 29.5640],
+          [76.7970, 29.5730],
+          [76.7840, 29.5760],
+          [76.7740, 29.5700],
+          [76.7720, 29.5600],
+          [76.7740, 29.5490]
+        ]]
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "VIL_HARSOLA",
+      "properties": {
+        "village_code": "VIL_HARSOLA",
+        "village_name": "Harsola",
+        "tehsil_code": "TEH_ASSANDH",
+        "district_code": "KARNAL",
+        "state_code": "HR",
+        "population": 2600,
+        "area_ha": 600,
+        "primary_crop": "wheat"
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[
+          [76.7340, 29.5690],
+          [76.7500, 29.5660],
+          [76.7600, 29.5740],
+          [76.7620, 29.5840],
+          [76.7560, 29.5930],
+          [76.7440, 29.5960],
+          [76.7340, 29.5900],
+          [76.7310, 29.5800],
+          [76.7340, 29.5690]
+        ]]
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "VIL_SUDHPUR",
+      "properties": {
+        "village_code": "VIL_SUDHPUR",
+        "village_name": "Sudhpur",
+        "tehsil_code": "TEH_ASSANDH",
+        "district_code": "KARNAL",
+        "state_code": "HR",
+        "population": 3900,
+        "area_ha": 900,
+        "primary_crop": "rice"
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[
+          [76.7600, 29.5740],
+          [76.7760, 29.5720],
+          [76.7860, 29.5790],
+          [76.7890, 29.5900],
+          [76.7830, 29.5980],
+          [76.7700, 29.6010],
+          [76.7600, 29.5950],
+          [76.7580, 29.5840],
+          [76.7600, 29.5740]
+        ]]
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "VIL_RASINA",
+      "properties": {
+        "village_code": "VIL_RASINA",
+        "village_name": "Rasina",
+        "tehsil_code": "TEH_ASSANDH",
+        "district_code": "KARNAL",
+        "state_code": "HR",
+        "population": 5400,
+        "area_ha": 1250,
+        "primary_crop": "sugarcane"
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[
+          [76.7860, 29.5790],
+          [76.8020, 29.5770],
+          [76.8120, 29.5840],
+          [76.8150, 29.5950],
+          [76.8090, 29.6040],
+          [76.7960, 29.6070],
+          [76.7860, 29.6010],
+          [76.7840, 29.5900],
+          [76.7860, 29.5790]
+        ]]
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "VIL_GARHI_GUJRAN",
+      "properties": {
+        "village_code": "VIL_GARHI_GUJRAN",
+        "village_name": "Garhi Gujran",
+        "tehsil_code": "TEH_ASSANDH",
+        "district_code": "KARNAL",
+        "state_code": "HR",
+        "population": 2100,
+        "area_ha": 480,
+        "primary_crop": "wheat"
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[
+          [76.8120, 29.5840],
+          [76.8260, 29.5820],
+          [76.8360, 29.5890],
+          [76.8380, 29.5990],
+          [76.8320, 29.6070],
+          [76.8200, 29.6100],
+          [76.8100, 29.6040],
+          [76.8080, 29.5940],
+          [76.8120, 29.5840]
+        ]]
+      }
+    }
+  ]
+}

@@ -1,0 +1,166 @@
+{
+  "type": "FeatureCollection",
+  "name": "Karnal_Tehsils",
+  "features": [
+    {
+      "type": "Feature",
+      "id": "TEH_KARNAL",
+      "properties": {
+        "tehsil_code": "TEH_KARNAL",
+        "tehsil_name": "Karnal",
+        "district_code": "KARNAL",
+        "state_code": "HR",
+        "headquarters": "Karnal City",
+        "area_sq_km": 420,
+        "num_villages": 145
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[
+          [76.9400, 29.6200],
+          [76.9850, 29.6350],
+          [77.0200, 29.6500],
+          [77.0600, 29.6700],
+          [77.1000, 29.6900],
+          [77.1200, 29.7200],
+          [77.1300, 29.7500],
+          [77.1250, 29.7800],
+          [77.1000, 29.7900],
+          [77.0500, 29.7800],
+          [77.0100, 29.7600],
+          [76.9800, 29.7400],
+          [76.9500, 29.7100],
+          [76.9350, 29.6800],
+          [76.9300, 29.6500],
+          [76.9400, 29.6200]
+        ]]
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "TEH_INDRI",
+      "properties": {
+        "tehsil_code": "TEH_INDRI",
+        "tehsil_name": "Indri",
+        "district_code": "KARNAL",
+        "state_code": "HR",
+        "headquarters": "Indri Town",
+        "area_sq_km": 380,
+        "num_villages": 120
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[
+          [77.0600, 29.6700],
+          [77.1000, 29.6900],
+          [77.1200, 29.7200],
+          [77.1300, 29.7500],
+          [77.1500, 29.7600],
+          [77.1800, 29.7800],
+          [77.1900, 29.8100],
+          [77.1700, 29.8400],
+          [77.1400, 29.8500],
+          [77.1000, 29.8300],
+          [77.0700, 29.8100],
+          [77.0500, 29.7800],
+          [77.0600, 29.6700]
+        ]]
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "TEH_GHARAUNDA",
+      "properties": {
+        "tehsil_code": "TEH_GHARAUNDA",
+        "tehsil_name": "Gharaunda",
+        "district_code": "KARNAL",
+        "state_code": "HR",
+        "headquarters": "Gharaunda Town",
+        "area_sq_km": 310,
+        "num_villages": 98
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[
+          [76.7800, 29.4800],
+          [76.8300, 29.4900],
+          [76.8800, 29.5100],
+          [76.9200, 29.5300],
+          [76.9400, 29.5600],
+          [76.9400, 29.6200],
+          [76.9300, 29.6500],
+          [76.9000, 29.6400],
+          [76.8600, 29.6200],
+          [76.8200, 29.5900],
+          [76.7900, 29.5600],
+          [76.7700, 29.5200],
+          [76.7800, 29.4800]
+        ]]
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "TEH_ASSANDH",
+      "properties": {
+        "tehsil_code": "TEH_ASSANDH",
+        "tehsil_name": "Assandh",
+        "district_code": "KARNAL",
+        "state_code": "HR",
+        "headquarters": "Assandh Town",
+        "area_sq_km": 350,
+        "num_villages": 110
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[
+          [76.6500, 29.5200],
+          [76.7000, 29.5000],
+          [76.7500, 29.4900],
+          [76.7800, 29.4800],
+          [76.8200, 29.5900],
+          [76.8600, 29.6200],
+          [76.8800, 29.6500],
+          [76.8700, 29.6800],
+          [76.8400, 29.7000],
+          [76.8000, 29.6900],
+          [76.7500, 29.6600],
+          [76.7000, 29.6300],
+          [76.6600, 29.5900],
+          [76.6500, 29.5200]
+        ]]
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "TEH_NILOKHERI",
+      "properties": {
+        "tehsil_code": "TEH_NILOKHERI",
+        "tehsil_name": "Nilokheri",
+        "district_code": "KARNAL",
+        "state_code": "HR",
+        "headquarters": "Nilokheri Town",
+        "area_sq_km": 280,
+        "num_villages": 85
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[
+          [76.8700, 29.6800],
+          [76.9000, 29.6400],
+          [76.9300, 29.6500],
+          [76.9500, 29.7100],
+          [76.9800, 29.7400],
+          [77.0100, 29.7600],
+          [77.0500, 29.7800],
+          [77.0400, 29.8100],
+          [77.0100, 29.8300],
+          [76.9700, 29.8200],
+          [76.9300, 29.8000],
+          [76.9000, 29.7700],
+          [76.8800, 29.7400],
+          [76.8700, 29.6800]
+        ]]
+      }
+    }
+  ]
+}
