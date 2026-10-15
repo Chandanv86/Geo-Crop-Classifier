@@ -1,0 +1,22 @@
+# GPU-backed deployment sketch for SAM2. Requires a GPU-enabled node pool +
+# the NVIDIA device plugin installed on the cluster — neither is set up by
+# this file alone (README Gap #13).
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: segmentation-service
+spec:
+  replicas: 2
+  selector:
+    matchLabels: { app: segmentation-service }
+  template:
+    metadata:
+      labels: { app: segmentation-service }
+    spec:
+      containers:
+        - name: segmentation-service
+          image: your-registry/segmentation-service:latest
+          ports: [{ containerPort: 8003 }]
+          resources:
+            requests: { cpu: "1", memory: "4Gi", nvidia.com/gpu: "1" }
+            limits: { cpu: "4", memory: "8Gi", nvidia.com/gpu: "1" }

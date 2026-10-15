@@ -1,0 +1,68 @@
+# Local development stack. NOT production-hardened (no TLS, no secrets
+# manager, single replica per service, no resource limits) — see root
+# README.md "Gaps" section, Gap #13, for what's missing before this goes to
+# a real cluster (infra/k8s/ sketches the production direction).
+version: "3.9"
+
+services:
+  postgres:
+    image: postgis/postgis:16-3.4
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-worldcereal}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-changeme}
+      POSTGRES_DB: ${POSTGRES_DB:-worldcereal_india}
+    ports: ["5432:5432"]
+    volumes: ["pg_data:/var/lib/postgresql/data"]
+
+  redis:
+    image: redis:7-alpine
+    ports: ["6379:6379"]
+
+  minio:
+    image: minio/minio:latest
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: ${S3_ACCESS_KEY:-minioadmin}
+      MINIO_ROOT_PASSWORD: ${S3_SECRET_KEY:-minioadmin}
+    ports: ["9000:9000", "9001:9001"]
+    volumes: ["minio_data:/data"]
+
+  boundary_service:
+    build: ../services/boundary_service
+    ports: ["8001:8001"]
+    volumes:
+      - ../services/boundary_service/data:/app/data
+
+  imagery_service:
+    build: ../services/imagery_service
+    ports: ["8002:8002"]
+    env_file: ../.env
+
+  segmentation_service:
+    build: ../services/segmentation_service
+    ports: ["8003:8003"]
+    env_file: ../.env
+    # GAP: no `deploy.resources.reservations.devices` GPU passthrough
+    # configured here — add the NVIDIA container toolkit block yourself if
+    # running with a local GPU (see README Gap #5).
+
+  worldcereal_service:
+    build: ../services/worldcereal_service
+    ports: ["8004:8004"]
+    env_file: ../.env
+
+  orchestrator:
+    build: ../services/orchestrator
+    env_file: ../.env
+    depends_on: [redis, imagery_service, segmentation_service, worldcereal_service]
+
+  frontend:
+    image: node:20-slim
+    working_dir: /app
+    volumes: ["../frontend:/app"]
+    command: sh -c "npm install && npm run dev -- --host 0.0.0.0"
+    ports: ["5173:5173"]
+
+volumes:
+  pg_data:
+  minio_data:

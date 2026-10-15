@@ -1,0 +1,35 @@
+# Sample K8s manifest for ONE service (worldcereal_service), as a template
+# for the others. This is illustrative, not a complete production manifest
+# set — see root README.md Gap #13 for the full list of what's missing
+# (HPA tuning, network policies, secrets via a real secrets manager rather
+# than plain env vars, ingress/TLS, resource requests/limits calibrated
+# against real load-testing, etc.)
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: worldcereal-service
+spec:
+  replicas: 2
+  selector:
+    matchLabels: { app: worldcereal-service }
+  template:
+    metadata:
+      labels: { app: worldcereal-service }
+    spec:
+      containers:
+        - name: worldcereal-service
+          image: your-registry/worldcereal-service:latest
+          ports: [{ containerPort: 8004 }]
+          envFrom:
+            - secretRef: { name: worldcereal-secrets }
+          resources:
+            requests: { cpu: "500m", memory: "1Gi" }
+            limits: { cpu: "2", memory: "4Gi" }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: worldcereal-service
+spec:
+  selector: { app: worldcereal-service }
+  ports: [{ port: 8004, targetPort: 8004 }]
