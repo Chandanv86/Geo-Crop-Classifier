@@ -1,0 +1,5 @@
+outs:
+- md5: 2b30654b6112c42a115563c638d238d9
+  size: 898083611
+  hash: md5
+  path: sam2.1_hiera_large.pt

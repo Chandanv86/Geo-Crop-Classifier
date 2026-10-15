@@ -1,0 +1,5 @@
+outs:
+- md5: 9703d62c7f8672e0af8416660bd3bdd3
+  size: 584784
+  hash: md5
+  path: best_model.cbm

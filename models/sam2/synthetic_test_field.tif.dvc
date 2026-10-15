@@ -1,0 +1,5 @@
+outs:
+- md5: 6809e277578f6e60789f9bac3da30f18
+  size: 197142
+  hash: md5
+  path: synthetic_test_field.tif

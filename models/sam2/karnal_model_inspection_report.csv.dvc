@@ -1,0 +1,5 @@
+outs:
+- md5: 1fa0713e5e919baae9b8b3074180a982
+  size: 889
+  hash: md5
+  path: karnal_model_inspection_report.csv
