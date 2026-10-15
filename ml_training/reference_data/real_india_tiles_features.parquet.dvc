@@ -1,0 +1,5 @@
+outs:
+- md5: 4bc7e6d60d83b6bff496675cb5b21df1
+  size: 125707
+  hash: md5
+  path: real_india_tiles_features.parquet

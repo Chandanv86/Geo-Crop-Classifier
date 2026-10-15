@@ -1,0 +1,6 @@
+outs:
+- md5: 3e184b85f86b16b7aefc3ac5cf04362a.dir
+  size: 10628316
+  nfiles: 6
+  hash: md5
+  path: real_tiles
