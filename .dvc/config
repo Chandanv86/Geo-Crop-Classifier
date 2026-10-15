@@ -1,0 +1,7 @@
+[core]
+    remote = dagshub
+['remote "dagshub"']
+    url = https://dagshub.com/Chandanv86/SAM2_WorldCereal_Prediction_Pipeline.dvc
+    auth = basic
+    user = Chandanv86
+    ask_password = true

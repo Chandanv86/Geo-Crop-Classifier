@@ -1,0 +1,78 @@
+# ============================================================
+# WorldCereal India Platform — .gitignore
+# ============================================================
+# Data & model files are tracked via DVC (DagsHub remote).
+# Sensitive credentials live in .env (never committed).
+# ============================================================
+
+# ---- Python ----
+__pycache__/
+*.py[cod]
+*$py.class
+*.pyo
+*.egg-info/
+*.egg
+dist/
+build/
+*.whl
+
+# ---- Virtual environments ----
+.venv/
+venv/
+env/
+
+# ---- Environment / secrets ----
+.env
+*.pem
+*.key
+
+# ---- Node / Frontend ----
+node_modules/
+frontend/dist/
+frontend/.vite/
+vite.config.js.timestamp-*
+
+# ---- IDE / Editor ----
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+.DS_Store
+Thumbs.db
+
+# ---- Logs ----
+*.log
+
+# ---- Cache ----
+.cache/
+
+# ---- ML model weights (tracked by DVC) ----
+*.cbm
+*.pt
+*.pth
+*.ckpt
+
+# ---- Large data files (tracked by DVC) ----
+*.tif
+*.tiff
+*.mbtiles
+*.parquet
+
+# ---- MLflow local runs ----
+mlruns/
+
+# ---- DVC internals ----
+.dvc/cache
+.dvc/tmp
+
+# ---- Zip archives (not needed in repo) ----
+*.zip
+
+# ---- User-specified exclusions ----
+NEW.md
+about.md
+
+# ---- Misc ----
+*.mp4
+scratch/
