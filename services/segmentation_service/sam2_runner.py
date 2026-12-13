@@ -347,7 +347,7 @@ def passes_sanity_check(result: SegmentationResult, min_ha=0.01, max_ha=100, min
     """
     Tier-1 gate used by app.py to decide whether to fall through to FTW
     (Tier 2). Threshold values are STARTING POINTS ONLY — tune against real
-    labeled data once you have it (see ml_training/).
+    labeled field boundaries once you have them.
     """
     return (
         min_ha <= result.area_hectares <= max_ha

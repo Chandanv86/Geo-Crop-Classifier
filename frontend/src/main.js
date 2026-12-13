@@ -2,7 +2,7 @@
  * WorldCereal India Platform — Survey Console & Hierarchical Drill-Down
  *
  * Implements the rock-solid MapLibre GL 3D Globe hierarchical spatial drill-down:
- * World ➔ India ➔ State ➔ District ➔ Tehsil (Sub-District) ➔ Village (Lowest Region) ➔ SAM 2 Field Parcels (Khet-Khalihan) ➔ CatBoost Crop Classification
+ * World ➔ India ➔ State ➔ District ➔ Tehsil (Sub-District) ➔ Village (Lowest Region) ➔ SAM 2 Field Parcels (Khet-Khalihan) ➔ Season Crop Model (TempCNN)
  *
  * Architectural principles:
  * 1. Single Active Event Handler Pattern (zero ghost clicks)
@@ -11,7 +11,7 @@
  * 4. Dynamic Geometry Bounding-Box Calculation (WGS84 recursive walk)
  * 5. Full 36 Indian States & 6,800+ Tehsils + Village clusters
  * 6. High-res ESRI satellite basemap switching for parcel inspection (Zoom 17+)
- * 7. Real CatBoost Model & 24 Physical Feature inference integration
+ * 7. Season crop model: Sentinel-1/2 dekad time series + weather -> TempCNN (top-3, confidence)
  */
 
 const maplibregl = window.maplibregl;
@@ -42,6 +42,16 @@ const CROP_LABELS = {
   sugarcane: "Sugarcane",
   cotton: "Cotton",
   bare_soil: "Bare Soil",
+  maize: "Maize",
+  fallow: "Fallow",
+  non_crop: "Non-crop",
+  pulses: "Pulses (gram / lentil)",
+  millets: "Millets (sorghum / bajra)",
+  berseem: "Berseem (fodder)",
+  potato: "Potato",
+  vegetable: "Vegetables",
+  sesame: "Sesame",
+  other: "Other crop",
 };
 
 const INDIA_DISTRICT_OVERRIDES = {
@@ -556,9 +566,9 @@ async function ensureIndiaManifest() {
 
 async function onStateClick(stateFeature) {
   const name = stateFeature.properties.name;
-  const slug = INDIA_DISTRICT_OVERRIDES[name] || slugify(name);
+  const slug = stateFeature.properties.slug || INDIA_DISTRICT_OVERRIDES[name] || slugify(name);
   state.stateName = name;
-  state.stateCode = resolveStateCode(slug);
+  state.stateCode = stateFeature.properties.state_code || resolveStateCode(slug);
   state.stateFeature = stateFeature;
   state.districtName = null;
   state.districtCode = null;
@@ -815,7 +825,7 @@ async function onTehsilClick(tehsilFeature, districtName, stateName) {
 
   const bboxStr = `${bbox[0][0]},${bbox[0][1]},${bbox[1][0]},${bbox[1][1]}`;
 
-  cardsRoot.innerHTML = `<div class="empty-state"><span class="label">Loading Villages</span>Fetching village settlements and micro-regions for ${tehsilName}…</div>`;
+  cardsRoot.innerHTML = `<div class="empty-state"><span class="label">Loading Villages</span>Fetching village settlements and micro-regions for ${tehsilName}… (first visit can take ~15 s)</div>`;
   emptyState.style.display = "none";
 
   removeLayerGroup("admin4");
@@ -829,7 +839,8 @@ async function onTehsilClick(tehsilFeature, districtName, stateName) {
   let villagesGeojson;
   try {
     villagesGeojson = await getJSON(
-      `${API_BASE}/api/tehsils/${tehsilCode}/villages?bbox=${bboxStr}`
+      `${API_BASE}/api/tehsils/${encodeURIComponent(tehsilCode)}/villages?bbox=${bboxStr}` +
+        `&state_code=${encodeURIComponent(state.stateCode || "")}&district_code=${encodeURIComponent(state.districtCode || "")}`
     );
   } catch (e) {
     console.warn("Could not load villages from backend:", e);
@@ -861,20 +872,35 @@ async function onTehsilClick(tehsilFeature, districtName, stateName) {
   renderVillagesPanel(tehsilName, districtName, stateName, villagesGeojson, bboxStr);
 }
 
+const VILLAGE_BOUNDARY_LABELS = {
+  official: { badge: "Official", text: "Official village polygons." },
+  osm_admin_boundary: { badge: "OSM boundary", text: "Village boundaries mapped in OpenStreetMap." },
+  approximate_voronoi: {
+    badge: "Approx. area",
+    text: "Approximate village areas: each area is the land nearest to that village's OpenStreetMap point, clipped to the tehsil. Not legal (cadastral) boundaries.",
+  },
+};
+
 function renderVillagesPanel(tehsilName, districtName, stateName, villagesGeojson, bboxStr) {
   const features = villagesGeojson.features || [];
+  const meta = villagesGeojson.metadata || {};
+  const kind = VILLAGE_BOUNDARY_LABELS[meta.boundary_type];
+  const sourceNote = features.length
+    ? (kind ? kind.text : "")
+    : (meta.error || "No villages found for this tehsil.");
   const listItems = features
     .map((f, i) => {
       const name = f.properties.village_name || f.properties.name || `Village ${i + 1}`;
-      const pop = f.properties.population ? `${f.properties.population.toLocaleString()} pop` : "";
+      const pop = f.properties.population ? `${Number(f.properties.population).toLocaleString()} pop` : "";
+      const area = f.properties.area_ha ? `${pop ? " · " : ""}${Math.round(f.properties.area_ha).toLocaleString()} ha` : "";
       const crop = f.properties.primary_crop ? ` · ${f.properties.primary_crop}` : "";
       return `
         <div class="entity-item" data-idx="${i}">
           <div>
             <strong>${name}</strong>
-            <div class="entity-item-meta">${pop}${crop}</div>
+            <div class="entity-item-meta">${pop}${area}${crop}</div>
           </div>
-          <span class="badge-village">Village</span>
+          <span class="badge-village">${kind ? kind.badge : "Village"}</span>
         </div>
       `;
     })
@@ -891,10 +917,11 @@ function renderVillagesPanel(tehsilName, districtName, stateName, villagesGeojso
     </div>
     
     <div class="action-card" style="padding-bottom: 12px;">
-      <div class="label" style="color: var(--text-2); margin-bottom: 6px;">Administrative Level 4 (Gram Panchayat)</div>
+      <div class="label" style="color: var(--text-2); margin-bottom: 6px;">Administrative Level 4 (Villages)</div>
       <div style="font-size: 0.85rem; color: var(--text);">
-        Found <strong>${features.length} Village Settlements</strong> in ${tehsilName}.
+        Found <strong>${features.length} Villages</strong> in ${tehsilName}.
       </div>
+      ${sourceNote ? `<div style="font-size: 0.75rem; color: var(--text-3); margin-top: 6px;">${sourceNote}</div>` : ""}
       <div style="font-size: 0.78rem; color: var(--text-3); margin-top: 4px;">
         Click any village on the map or list to fly into <strong>high-resolution satellite imagery (Zoom 17+)</strong> and draw a targeted AOI polygon for field segmentation.
       </div>
@@ -907,15 +934,16 @@ function renderVillagesPanel(tehsilName, districtName, stateName, villagesGeojso
     ` : ""}
 
     <div class="entity-list" id="villages-list">
-      ${listItems || `<div style="padding: 16px; font-size: 0.82rem; color: var(--text-3);">No village boundaries mapped in OpenStreetMap. Click the probe button below to inspect the central agricultural area.</div>`}
+      ${listItems || `<div style="padding: 16px; font-size: 0.82rem; color: var(--text-3);">No villages available. You can still inspect the tehsil area below.</div>`}
     </div>
 
+    ${features.length === 0 ? `
     <div class="action-card" style="margin-top: 10px; border-top: 1px solid var(--rule);">
       <div class="label" style="margin-bottom: 6px;">Tehsil Agricultural Zone</div>
       <button id="btn-segment-tehsil-cluster" class="action-btn action-btn-secondary">
         <span class="live-indicator"></span> Inspect Central Agricultural Zone
       </button>
-    </div>
+    </div>` : ""}
   `;
 
   // Quick cluster button
@@ -988,8 +1016,10 @@ async function onVillageClick(villageFeature, tehsilName, districtName, stateNam
 
   // Compute village center and high zoom
   const bbox = bboxOfGeometry(villageFeature.geometry);
-  const cx = (bbox[0][0] + bbox[1][0]) / 2;
-  const cy = (bbox[0][1] + bbox[1][1]) / 2;
+  // Prefer the village's own point (OSM node = the inhabited centre); fall back to the bbox centre.
+  const vp = villageFeature.properties.village_point;
+  const cx = Array.isArray(vp) ? vp[0] : (bbox[0][0] + bbox[1][0]) / 2;
+  const cy = Array.isArray(vp) ? vp[1] : (bbox[0][1] + bbox[1][1]) / 2;
 
   // Automatically fly to village agricultural core at high zoom (Zoom 16.8)
   map.flyTo({ center: [cx, cy], zoom: 16.8, duration: 1300 });
@@ -1002,9 +1032,9 @@ async function onVillageClick(villageFeature, tehsilName, districtName, stateNam
     map.setPaintProperty("admin4-fill", "fill-opacity", 0.05);
   }
 
-  const areaHa = villageFeature.properties.area_ha || 450;
-  const pop = villageFeature.properties.population ? `${villageFeature.properties.population.toLocaleString()}` : "N/A";
-  const primaryCrop = villageFeature.properties.primary_crop ? CROP_LABELS[villageFeature.properties.primary_crop] || villageFeature.properties.primary_crop : "Wheat / Paddy";
+  const areaHa = villageFeature.properties.area_ha ? Math.round(villageFeature.properties.area_ha).toLocaleString() : "—";
+  const pop = villageFeature.properties.population ? `${Number(villageFeature.properties.population).toLocaleString()}` : "N/A";
+  const primaryCrop = villageFeature.properties.primary_crop ? CROP_LABELS[villageFeature.properties.primary_crop] || villageFeature.properties.primary_crop : "—";
 
   cardsRoot.innerHTML = `
     <div class="area-heading">${villageName}</div>
@@ -1509,7 +1539,7 @@ async function executeVillageSegmentation(aoiPolygon, bboxStr, displayName) {
 
     <div class="empty-state" style="padding-top: 14px;">
       <span class="label">Interactive Survey Active</span>
-      <strong>Click any agricultural plot on the map</strong> to run real-time CatBoost ML inference on live satellite pixel data (24 physical features).
+      <strong>Click any agricultural plot on the map</strong> to classify its crop from the season's Sentinel-1/2 time series (TempCNN; the first request can take a few minutes).
     </div>
   `;
 
@@ -1527,7 +1557,7 @@ async function executeVillageSegmentation(aoiPolygon, bboxStr, displayName) {
 
 
 // ==============================================================================
-// DRILL-DOWN LEVEL 6: Field Parcel Click ➔ CatBoost Inference
+// DRILL-DOWN LEVEL 6: Field Parcel Click ➔ Season Crop Model
 // ==============================================================================
 async function onFieldParcelClick(fieldFeature, contextName) {
   const parcelId = fieldFeature.properties.parcel_id || fieldFeature.properties.khasra_no || fieldFeature.id || "Parcel";
@@ -1547,7 +1577,7 @@ async function onFieldParcelClick(fieldFeature, contextName) {
       <span class="label">Real-Time Inference Active</span>
       <div style="margin-top: 8px; display: flex; align-items: center; gap: 8px;">
         <span class="pulse-dot"></span>
-        <span>Fetching live sub-meter satellite pixels &amp; executing CatBoost inference…</span>
+        <span>Fetching this field's Sentinel-1/2 season time series &amp; running the season crop model (first request can take a few minutes)…</span>
       </div>
     </div>
   `;
@@ -1559,7 +1589,7 @@ async function onFieldParcelClick(fieldFeature, contextName) {
     const result = await getJSON(`${API_BASE}/api/classify-field`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ field_bbox: flatBbox, year: 2024 }),
+      body: JSON.stringify({ field_bbox: flatBbox, field_geometry: fieldFeature.geometry, year: 2024, season: "auto" }),
     });
     renderCropDiagnosis(parcelId, khasraNo, contextName, areaHa, areaAcres, areaBighas, soilClass, irrigation, result);
   } catch (e) {
@@ -1647,7 +1677,7 @@ function renderCropDiagnosis(parcelId, khasraNo, contextName, areaHa, areaAcres,
     </div>
 
     <div style="padding: 16px 18px;">
-      <div class="label" style="margin-bottom: 8px;">Measured Physical Sensors (24 Band Extraction)</div>
+      <div class="label" style="margin-bottom: 8px;">Season time-series summary</div>
       <div class="features-grid">
         ${featureCells}
       </div>

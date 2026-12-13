@@ -1,475 +1,401 @@
 """
-Boundary Service — Full Deep Hierarchy:
-  State -> District -> Tehsil (ADM3) -> Village (ADM4+)
+Boundary Service — India -> State -> District -> Tehsil -> Village
 
-Data sources:
-  - States: admin1_india.geojson (static, 36 states/UTs)
-  - Districts: india_districts/{state_slug}.geojson (static, ~780 districts)
-  - Tehsils: tehsils/{STATE_CODE}.geojson (static, 6,822 sub-districts from geoBoundaries)
-  - Villages: Overpass API (on-demand) + local cache + pilot data fallback
+Data (built by scripts/build_india_boundaries.py from ONE source, geoBoundaries gbOpen IND):
+  - States:    admin1_india.geojson            (36; each state = union of its districts)
+  - Districts: india_districts/{slug}.geojson  (734, 2021 LGD-based; _manifest.json maps slug <-> state_code)
+  - Tehsils:   tehsils/{STATE_CODE}.geojson    (6,816, 2018; each lists the districts it overlaps)
+
+Villages — India has ~6.4 lakh villages and no open, nationwide village-polygon layer in this
+repo, so villages are resolved in this order:
+  1. Official polygons, if you add them: villages/official/{STATE_CODE}.geojson
+     (e.g. Census-2011 village polygons from SHRUG / Bhuvan / state land-records portals).
+  2. OpenStreetMap admin boundaries (admin_level 9/10) inside the tehsil, when they exist.
+  3. Otherwise APPROXIMATE village areas: Voronoi cells around OpenStreetMap village/town
+     points, clipped to the tehsil (each piece of land is assigned to its nearest village).
+     These are flagged boundary_type="approximate_voronoi" — they are NOT legal boundaries.
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import logging
-import hashlib
+import os
+import re
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 from backend.config import settings
 
 logger = logging.getLogger("boundary_service")
 
+OVERPASS_URLS = [u.strip() for u in os.getenv(
+    "OVERPASS_URLS",
+    "https://overpass-api.de/api/interpreter,"
+    "https://maps.mail.ru/osm/tools/overpass/api/interpreter,"
+    "https://overpass.kumi.systems/api/interpreter",
+).split(",") if u.strip()]
+OVERPASS_TIMEOUT_S = float(os.getenv("OVERPASS_TIMEOUT_S", "60"))
+MIN_SECONDARY_TEHSIL_FRAC = 0.25  # a tehsil is listed under a non-primary district only if >=25% of it lies there
 
-# ── Built-in sample states (used only when no file found) ──
-SAMPLE_STATES_GEOJSON: Dict[str, Any] = {
-    "type": "FeatureCollection",
-    "features": [
-        {
-            "type": "Feature",
-            "id": "HR",
-            "properties": {"state_code": "HR", "state_name": "Haryana", "capital": "Chandigarh"},
-            "geometry": {
-                "type": "Polygon",
-                "coordinates": [[[74.46,29.58],[76.84,30.55],[77.36,29.98],[77.40,28.10],[76.28,27.80],[75.20,28.60],[74.46,29.58]]],
-            },
-        },
-    ],
-}
+APPROX_NOTE = ("Approximate village areas: each cell is the land closer to that OpenStreetMap village point "
+               "than to any other (Voronoi), clipped to the tehsil. Not legal/cadastral boundaries.")
 
-# ── Built-in districts for Haryana ──
-SAMPLE_DISTRICTS_HR: Dict[str, Any] = {
-    "type": "FeatureCollection",
-    "features": [
-        {
-            "type": "Feature",
-            "id": "KARNAL",
-            "properties": {"district_code": "KARNAL", "district_name": "Karnal", "state_code": "HR"},
-            "geometry": {
-                "type": "Polygon",
-                "coordinates": [[[76.70,29.60],[77.15,29.85],[77.18,29.50],[76.85,29.40],[76.70,29.60]]],
-            },
-        },
-    ],
-}
+
+def _empty(error: Optional[str] = None, **meta) -> Dict[str, Any]:
+    md = dict(meta)
+    if error:
+        md["error"] = error
+    return {"type": "FeatureCollection", "features": [], "metadata": md}
+
+
+def _norm(s: str) -> str:
+    return re.sub(r"[^A-Z0-9]+", "_", (s or "").upper()).strip("_")
 
 
 class BoundaryService:
     def __init__(self, data_dir: Optional[Path] = None):
-        self.data_dir = data_dir or settings.DATA_DIR
-        self._tehsil_cache: Dict[str, Dict[str, Any]] = {}
+        self.data_dir = Path(data_dir or settings.DATA_DIR)
+        self._cache: Dict[str, Any] = {}
 
-    def _read_file_or_none(self, path: Path) -> Optional[Dict[str, Any]]:
-        if path.exists():
-            try:
-                with open(path, "r", encoding="utf-8") as f:
-                    return json.load(f)
-            except Exception as e:
-                logger.error(f"Error reading GeoJSON {path}: {e}")
+    # ─── file helpers ─────────────────────────────────────────────
+    def _read(self, path: Path) -> Optional[Dict[str, Any]]:
+        key = str(path)
+        if key in self._cache:
+            return self._cache[key]
+        if not path.exists():
+            return None
+        try:
+            with open(path, "r", encoding="utf-8") as f:
+                data = json.load(f)
+        except Exception as e:  # noqa: BLE001
+            logger.error("Error reading %s: %s", path, e)
+            return None
+        self._cache[key] = data
+        return data
+
+    def _district_manifest(self) -> Dict[str, Any]:
+        return self._read(self.data_dir / "india_districts" / "_manifest.json") or {}
+
+    def _slug_for_state(self, state: str) -> Optional[str]:
+        s = (state or "").strip()
+        manifest = self._district_manifest()
+        if s.lower() in manifest:
+            return s.lower()
+        for slug, info in manifest.items():
+            if info.get("state_code", "").upper() == s.upper() or _norm(info.get("name", "")) == _norm(s):
+                return slug
         return None
+
+    def _code_for_slug(self, slug: str) -> Optional[str]:
+        return (self._district_manifest().get(slug) or {}).get("state_code")
 
     # ─── States ───────────────────────────────────────────────────
     def get_states(self) -> Dict[str, Any]:
-        for candidate in ["admin1_india.geojson", "states_simplified.geojson"]:
-            data = self._read_file_or_none(self.data_dir / candidate)
-            if data:
-                return data
-        return SAMPLE_STATES_GEOJSON
+        return self._read(self.data_dir / "admin1_india.geojson") or _empty("admin1_india.geojson missing")
 
     # ─── Districts ────────────────────────────────────────────────
     def get_districts(self, state_code: str) -> Dict[str, Any]:
-        code = state_code.strip()
-        slug = code.lower().replace(" ", "-")
-        candidates = [
-            self.data_dir / "india_districts" / f"{slug}.geojson",
-            self.data_dir / "districts" / f"{code}.geojson",
-            self.data_dir / "districts" / f"{code.upper()}.geojson",
-        ]
-        for p in candidates:
-            data = self._read_file_or_none(p)
-            if data:
-                return data
+        slug = self._slug_for_state(state_code)
+        if not slug:
+            return _empty(f"Unknown state '{state_code}'")
+        return self._read(self.data_dir / "india_districts" / f"{slug}.geojson") or _empty(f"No district file for {slug}")
 
-        if code.upper() == "HR":
-            return SAMPLE_DISTRICTS_HR
+    def _find_district(self, district_code: str, state_code: Optional[str]) -> Tuple[Optional[str], Optional[dict]]:
+        """Return (state_code, district feature). Exact code/name match only (no substring guessing)."""
+        dc = _norm(district_code)
+        slugs = [self._slug_for_state(state_code)] if state_code else list(self._district_manifest())
+        for slug in [s for s in slugs if s]:
+            fc = self._read(self.data_dir / "india_districts" / f"{slug}.geojson") or {}
+            for feat in fc.get("features", []):
+                p = feat.get("properties", {})
+                if dc in (_norm(p.get("district_code", "")), _norm(p.get("NAME_2", ""))):
+                    return self._code_for_slug(slug), feat
+        return None, None
 
-        logger.info(f"Using fallback district data for state {code}")
-        return {"type": "FeatureCollection", "features": []}
+    # ─── Tehsils ──────────────────────────────────────────────────
+    def _state_tehsils(self, state_code: str) -> List[dict]:
+        fc = self._read(self.data_dir / "tehsils" / f"{state_code.upper()}.geojson") or {}
+        return fc.get("features", [])
 
-    # ─── Tehsils (Sub-Districts) ─────────────────────────────────
-    def _load_state_tehsils(self, state_code: str) -> Dict[str, Any]:
-        """Load all tehsils for a state from the per-state geojson file."""
-        sc = state_code.upper()
-        if sc in self._tehsil_cache:
-            return self._tehsil_cache[sc]
+    def get_tehsils(self, district_code: str, state_code: Optional[str] = None) -> Dict[str, Any]:
+        """Tehsils of one district, clipped to the district outline.
 
-        tehsils_dir = self.data_dir / "tehsils"
-        # Try per-state file first (from geoBoundaries split)
-        candidate = tehsils_dir / f"{sc}.geojson"
-        data = self._read_file_or_none(candidate)
-        if data:
-            self._tehsil_cache[sc] = data
-            logger.info(f"Loaded {len(data.get('features', []))} tehsils for state {sc}")
-            return data
-
-        # Try state subfolder approach (e.g. tehsils/HR/KARNAL.geojson)
-        state_dir = tehsils_dir / sc
-        if state_dir.exists() and state_dir.is_dir():
-            all_features: List[Dict[str, Any]] = []
-            for f in sorted(state_dir.glob("*.geojson")):
-                d = self._read_file_or_none(f)
-                if d and "features" in d:
-                    all_features.extend(d["features"])
-            if all_features:
-                result = {"type": "FeatureCollection", "features": all_features}
-                self._tehsil_cache[sc] = result
-                return result
-
-        return {"type": "FeatureCollection", "features": []}
-
-    def get_tehsils(self, district_code: str, state_code: str = None) -> Dict[str, Any]:
+        Tehsils are 2018 units and districts 2021, so a tehsil can be split between a parent and a
+        newly carved district; the clipped piece is what belongs to this district.
         """
-        Return tehsils that fall within (or are associated with) a given district.
-        Strategy: load all tehsils for the state, then filter by bbox overlap.
-        """
-        dc = district_code.upper()
+        from shapely.geometry import mapping, shape
 
-        # If state_code is provided, use it directly; otherwise try to resolve
-        if not state_code:
-            # Try to determine state from district code patterns
-            state_code = self._resolve_state_from_district(dc)
+        sc, district = self._find_district(district_code, state_code)
+        if district is None:
+            return _empty(f"District '{district_code}' not found in state '{state_code}'")
+        dcode = district["properties"].get("district_code")
+        dgeom = shape(district["geometry"])
+        out = []
+        for feat in self._state_tehsils(sc):
+            p = feat.get("properties", {})
+            if dcode not in (p.get("district_codes") or [p.get("district_code")]):
+                continue
+            tgeom = shape(feat["geometry"])
+            piece = tgeom.intersection(dgeom)
+            if piece.is_empty:
+                continue
+            is_primary = (p.get("district_codes") or [p.get("district_code")])[0] == dcode
+            # A secondary district must hold a real share of the tehsil (a 2021 split), not a border sliver
+            # caused by the 2018-vs-2021 layers not lining up exactly.
+            if not is_primary and piece.area < MIN_SECONDARY_TEHSIL_FRAC * tgeom.area:
+                continue
+            if piece.geom_type == "GeometryCollection":
+                polys = [g for g in piece.geoms if g.geom_type in ("Polygon", "MultiPolygon")]
+                if not polys:
+                    continue
+                from shapely.ops import unary_union
+                piece = unary_union(polys)
+            props = dict(p)
+            props["district_code"] = dcode
+            props["fraction_in_district"] = round(piece.area / tgeom.area, 3)
+            out.append({"type": "Feature", "id": p.get("tehsil_code"), "properties": props,
+                        "geometry": mapping(piece)})
+        out.sort(key=lambda f: f["properties"].get("tehsil_name", ""))
+        return {"type": "FeatureCollection", "features": out,
+                "metadata": {"state_code": sc, "district_code": dcode, "count": len(out),
+                             "source": "geoBoundaries gbOpen IND ADM3 (2018), clipped to ADM2 (2021)"}}
 
-        if not state_code:
-            logger.warning(f"Cannot resolve state for district {dc}")
-            return {"type": "FeatureCollection", "features": []}
+    def _tehsil_area(self, tehsil_code: str, district_code: Optional[str], state_code: Optional[str]):
+        """Shapely geometry of the tehsil (clipped to the district if given), plus its feature."""
+        from shapely.geometry import shape
 
-        all_tehsils = self._load_state_tehsils(state_code)
-        if not all_tehsils.get("features"):
-            return all_tehsils
-
-        # Get the district geometry to filter tehsils spatially
-        districts = self.get_districts(state_code)
-        district_bbox = None
-        for feat in districts.get("features", []):
-            props = feat.get("properties", {})
-            d_code = (props.get("district_code", "") or 
-                      props.get("NAME_2", "") or 
-                      props.get("name", "")).upper().replace(" ", "_")
-            if d_code == dc or dc in d_code or d_code in dc:
-                district_bbox = self._compute_bbox(feat.get("geometry", {}))
-                break
-
-        if not district_bbox:
-            # Return all tehsils for the state if can't filter
-            return all_tehsils
-
-        # Extract district polygon for exact spatial filtering
-        try:
-            from shapely.geometry import shape, Point
-            import shapely.prepared
-            district_poly = None
-            for feat in districts.get("features", []):
-                props = feat.get("properties", {})
-                d_code = (props.get("district_code", "") or 
-                          props.get("NAME_2", "") or 
-                          props.get("name", "")).upper().replace(" ", "_")
-                if d_code == dc or dc in d_code or d_code in dc:
-                    district_poly = shape(feat.get("geometry", {}))
-                    break
-            
-            if not district_poly:
-                return all_tehsils
-                
-            prep_poly = shapely.prepared.prep(district_poly)
-            
-            filtered = []
-            for feat in all_tehsils.get("features", []):
-                geom = feat.get("geometry", {})
-                cx, cy = self._centroid(geom)
-                if cx is not None:
-                    # Check if tehsil centroid falls within the exact district polygon
-                    if prep_poly.contains(Point(cx, cy)):
-                        filtered.append(feat)
-                        continue
-                        
-                # Fallback to bbox check if centroid failed or point is slightly outside
-                minx, miny, maxx, maxy = district_bbox
-                if cx is not None and (minx - 0.05) <= cx <= (maxx + 0.05) and (miny - 0.05) <= cy <= (maxy + 0.05):
-                    # Do full intersection check as fallback
-                    try:
-                        t_poly = shape(geom)
-                        if prep_poly.intersects(t_poly) and prep_poly.intersection(t_poly).area > (t_poly.area * 0.1):
-                            filtered.append(feat)
-                    except Exception:
-                        pass
-                        
-            if filtered:
-                return {"type": "FeatureCollection", "features": filtered}
-        except ImportError:
-            # Fallback to naive bbox if shapely is missing
-            padding = 0.15
-            minx, miny, maxx, maxy = district_bbox
-            filtered = []
-            for feat in all_tehsils.get("features", []):
-                cx, cy = self._centroid(feat.get("geometry", {}))
-                if cx is not None and (minx - padding) <= cx <= (maxx + padding) and (miny - padding) <= cy <= (maxy + padding):
-                    filtered.append(feat)
-            if filtered:
-                return {"type": "FeatureCollection", "features": filtered}
-
-        # Fallback: return all state tehsils
-        return all_tehsils
+        tc = tehsil_code.upper()
+        m = re.match(r"^TEH_([A-Z]{2})_", tc)
+        sc = (state_code or (m.group(1) if m else "")).upper()
+        states = [sc] if sc else [v.get("state_code") for v in self._district_manifest().values()]
+        for s in [x for x in states if x]:
+            for feat in self._state_tehsils(s):
+                if feat.get("properties", {}).get("tehsil_code", "").upper() == tc:
+                    geom = shape(feat["geometry"])
+                    if district_code:
+                        _, d = self._find_district(district_code, s)
+                        if d is not None:
+                            clipped = geom.intersection(shape(d["geometry"]))
+                            if not clipped.is_empty and clipped.area > 0:
+                                geom = clipped
+                    return geom, feat, s
+        return None, None, sc or None
 
     # ─── Villages ─────────────────────────────────────────────────
-    def get_villages(self, district_code: str = None, tehsil_code: str = None,
-                     bbox: Optional[str] = None) -> Dict[str, Any]:
-        """
-        Returns village boundaries for a given tehsil or district.
-        Search order:
-          1. Local cached files: data/villages/{state}/{district}/{tehsil}.geojson
-          2. Pilot data in data/villages/ directory
-          3. Overpass API on-demand fetch (if httpx available)
-          4. Synthetic fallback
-        """
-        # 1. Try local cached tehsil village files
+    def get_villages(self, district_code: Optional[str] = None, tehsil_code: Optional[str] = None,
+                     bbox: Optional[str] = None, state_code: Optional[str] = None) -> Dict[str, Any]:
+        from shapely.geometry import box, shape
+
+        area, sc, ctx = None, state_code, {}
         if tehsil_code:
-            teh_code = tehsil_code.upper()
-            villages_dir = self.data_dir / "villages"
-            if villages_dir.exists():
-                for state_dir in villages_dir.iterdir():
-                    if state_dir.is_dir():
-                        for dist_dir in state_dir.iterdir():
-                            if dist_dir.is_dir():
-                                candidate = dist_dir / f"{teh_code}.geojson"
-                                data = self._read_file_or_none(candidate)
-                                if data:
-                                    logger.info(f"Loaded villages for tehsil {teh_code}")
-                                    return data
+            area, feat, sc = self._tehsil_area(tehsil_code, district_code, state_code)
+            if feat is not None:
+                ctx = {"tehsil_code": feat["properties"].get("tehsil_code"),
+                       "tehsil_name": feat["properties"].get("tehsil_name"),
+                       "district_code": district_code, "state_code": sc}
+        elif district_code:
+            sc, d = self._find_district(district_code, state_code)
+            if d is not None:
+                area = shape(d["geometry"])
+                ctx = {"district_code": d["properties"].get("district_code"), "state_code": sc}
+        if area is None and bbox:
+            try:
+                minx, miny, maxx, maxy = (float(v) for v in bbox.split(","))
+                area = box(minx, miny, maxx, maxy)
+                ctx["area_from"] = "bbox"
+            except (TypeError, ValueError):
+                pass
+        if area is None:
+            return _empty("Could not resolve the tehsil/district geometry for village lookup")
 
-        # 2. Try loading all villages for a district
-        if district_code:
-            code = district_code.upper()
-            villages_dir = self.data_dir / "villages"
-            if villages_dir.exists():
-                all_features: List[Dict[str, Any]] = []
-                for state_dir in villages_dir.iterdir():
-                    if state_dir.is_dir():
-                        dist_dir = state_dir / code
-                        if dist_dir.exists() and dist_dir.is_dir():
-                            for village_file in sorted(dist_dir.glob("*.geojson")):
-                                data = self._read_file_or_none(village_file)
-                                if data and "features" in data:
-                                    all_features.extend(data["features"])
-                if all_features:
-                    return {"type": "FeatureCollection", "features": all_features}
+        # 1. Official polygons supplied by the user
+        if sc:
+            official = self._official_villages(sc, area, ctx)
+            if official is not None:
+                return official
 
-        # 3. Try Overpass API with short timeout
-        if bbox:
-            cached = self._try_overpass_villages(bbox)
-            if cached and cached.get("features") and len(cached["features"]) >= 3:
-                return cached
+        # 2./3. OpenStreetMap
+        return self._osm_villages(area, ctx)
 
-        # 4. No Villages Found - Return Strict Error (No Fake Data)
-        return {
-            "type": "FeatureCollection",
-            "features": [],
-            "metadata": {
-                "error": "No authentic village boundary data found for this Tehsil."
-            }
-        }
+    def _official_villages(self, state_code: str, area, ctx: dict) -> Optional[Dict[str, Any]]:
+        from shapely.geometry import mapping, shape
+        from shapely.prepared import prep
 
-    def _try_overpass_villages(self, bbox_str: str) -> Optional[Dict[str, Any]]:
-        """
-        Fetch village/settlement boundaries from OpenStreetMap Overpass API.
-        Results are cached to disk.
-        """
-        try:
-            parts = [float(x) for x in bbox_str.split(",")]
-            if len(parts) != 4:
-                return None
-            minx, miny, maxx, maxy = parts
-        except (ValueError, TypeError):
+        fc = self._read(self.data_dir / "villages" / "official" / f"{state_code.upper()}.geojson")
+        if not fc:
             return None
+        pa = prep(area)
+        out = []
+        for f in fc.get("features", []):
+            g = shape(f["geometry"])
+            if not pa.intersects(g):
+                continue
+            inter = g.intersection(area)
+            if inter.area < 0.5 * g.area:      # belongs to a neighbouring tehsil
+                continue
+            p = dict(f.get("properties", {}))
+            p.setdefault("village_name", p.get("name") or p.get("NAME") or p.get("village") or "Village")
+            p.update({"boundary_type": "official", **{k: v for k, v in ctx.items() if v}})
+            p["area_ha"] = round(_geodesic_area_m2(g) / 1e4, 1)
+            out.append({"type": "Feature", "id": p.get("village_code") or f.get("id"), "properties": p,
+                        "geometry": mapping(g)})
+        if not out:
+            return None
+        return {"type": "FeatureCollection", "features": out,
+                "metadata": {"count": len(out), "boundary_type": "official",
+                             "source": f"villages/official/{state_code.upper()}.geojson", **ctx}}
 
-        # Check cache first
-        cache_key = hashlib.md5(bbox_str.encode()).hexdigest()[:12]
+    def _overpass(self, area) -> Tuple[Optional[dict], Optional[str]]:
+        minx, miny, maxx, maxy = area.bounds
+        pad = 0.02                                   # include villages just outside so border cells are right
+        bb = f"{miny - pad:.5f},{minx - pad:.5f},{maxy + pad:.5f},{maxx + pad:.5f}"
+        query = (f"[out:json][timeout:{int(OVERPASS_TIMEOUT_S)}];"
+                 f"(relation[\"boundary\"=\"administrative\"][\"admin_level\"~\"^(9|10)$\"]({bb}););out geom;"
+                 f"(node[\"place\"~\"^(village|town|hamlet)$\"]({bb}););out body;")
         cache_dir = self.data_dir / "villages" / "_overpass_cache"
-        cache_dir.mkdir(parents=True, exist_ok=True)
-        cache_file = cache_dir / f"{cache_key}.geojson"
-
-        cached = self._read_file_or_none(cache_file)
-        if cached and cached.get("features"):
-            logger.info(f"Returning cached Overpass villages for bbox {bbox_str}")
-            return cached
-
-        # Query Overpass API
-        # admin_level=9 or 10 for villages in India
-        overpass_query = f"""
-        [out:json][timeout:15];
-        (
-          relation["admin_level"~"9|10"]({miny},{minx},{maxy},{maxx});
-          way["admin_level"~"9|10"]({miny},{minx},{maxy},{maxx});
-          relation["place"~"village"]({miny},{minx},{maxy},{maxx});
-        );
-        out body;
-        >;
-        out skel qt;
-        """
-
+        cache_file = cache_dir / f"{hashlib.md5(query.encode()).hexdigest()[:16]}.json"
+        cached = self._read(cache_file)
+        if cached is not None:
+            return cached, "cache"
         try:
             import httpx
-            logger.info(f"Querying Overpass API for villages in bbox {bbox_str}")
-            headers = {
-                "User-Agent": "WorldCerealIndiaPlatform/1.0 (contact@worldcereal.test)",
-                "Content-Type": "application/x-www-form-urlencoded"
-            }
-            resp = httpx.post(
-                "https://overpass-api.de/api/interpreter",
-                data={"data": overpass_query},
-                headers=headers,
-                timeout=10.0,
-            )
-            if resp.status_code == 200:
-                osm_data = resp.json()
-                geojson = self._overpass_to_geojson(osm_data, minx, miny, maxx, maxy)
-                if geojson.get("features"):
-                    # Cache to disk
-                    with open(cache_file, "w", encoding="utf-8") as f:
-                        json.dump(geojson, f, ensure_ascii=False)
-                    logger.info(f"Cached {len(geojson['features'])} villages from Overpass")
-                    return geojson
         except ImportError:
-            logger.debug("httpx not available, skipping Overpass API")
-        except Exception as e:
-            logger.warning(f"Overpass API query failed: {e}")
-
-        return None
-
-    def _overpass_to_geojson(self, osm_data: dict, minx, miny, maxx, maxy) -> Dict[str, Any]:
-        """Convert Overpass JSON response to GeoJSON FeatureCollection."""
-        features = []
-        elements = osm_data.get("elements", [])
-
-        # Index nodes for way resolution
-        nodes = {}
-        for el in elements:
-            if el.get("type") == "node":
-                nodes[el["id"]] = (el.get("lon", 0), el.get("lat", 0))
-
-        idx = 1
-        for el in elements:
-            tags = el.get("tags", {})
-            name = tags.get("name", tags.get("name:en", f"Settlement_{idx}"))
-
-            if el["type"] == "node" and "place" in tags:
-                # Point settlement -> create a small buffer polygon
-                lon, lat = el.get("lon", 0), el.get("lat", 0)
-                d = 0.008  # ~800m radius
-                features.append({
-                    "type": "Feature",
-                    "id": f"VIL_OSM_{el['id']}",
-                    "properties": {
-                        "village_code": f"VIL_OSM_{el['id']}",
-                        "village_name": name,
-                        "source": "osm_overpass",
-                        "osm_id": el["id"],
-                    },
-                    "geometry": {
-                        "type": "Polygon",
-                        "coordinates": [[[lon-d,lat-d],[lon+d,lat-d],[lon+d,lat+d],[lon-d,lat+d],[lon-d,lat-d]]],
-                    },
-                })
-                idx += 1
-
-            elif el["type"] == "way" and el.get("nodes"):
-                # Closed way -> polygon
-                coords = [list(nodes.get(nid, (0, 0))) for nid in el["nodes"] if nid in nodes]
-                if len(coords) >= 4:
-                    if coords[0] != coords[-1]:
-                        coords.append(coords[0])
-                    features.append({
-                        "type": "Feature",
-                        "id": f"VIL_OSM_{el['id']}",
-                        "properties": {
-                            "village_code": f"VIL_OSM_{el['id']}",
-                            "village_name": name,
-                            "source": "osm_overpass",
-                            "osm_id": el["id"],
-                        },
-                        "geometry": {"type": "Polygon", "coordinates": [coords]},
-                    })
-                    idx += 1
-
-        return {"type": "FeatureCollection", "features": features}
-
-    # ─── Helper Methods ───────────────────────────────────────────
-    def _compute_bbox(self, geometry: dict):
-        """Compute [minx, miny, maxx, maxy] from a GeoJSON geometry."""
-        pts = []
-        def walk(c):
-            if isinstance(c, list) and len(c) >= 2 and isinstance(c[0], (int, float)):
-                pts.append((c[0], c[1]))
-            elif isinstance(c, list):
-                for sub in c:
-                    walk(sub)
-        walk(geometry.get("coordinates", []))
-        if not pts:
-            return None
-        xs = [p[0] for p in pts]
-        ys = [p[1] for p in pts]
-        return (min(xs), min(ys), max(xs), max(ys))
-
-    def _centroid(self, geometry: dict):
-        """Compute approximate centroid of a geometry."""
-        pts = []
-        def walk(c):
-            if isinstance(c, list) and len(c) >= 2 and isinstance(c[0], (int, float)):
-                pts.append((c[0], c[1]))
-            elif isinstance(c, list):
-                for sub in c:
-                    walk(sub)
-        walk(geometry.get("coordinates", []))
-        if not pts:
             return None, None
-        return sum(p[0] for p in pts) / len(pts), sum(p[1] for p in pts) / len(pts)
+        for url in OVERPASS_URLS:
+            try:
+                r = httpx.post(url, data={"data": query}, timeout=OVERPASS_TIMEOUT_S + 15,
+                               headers={"User-Agent": "india-crop-platform/1.0"})
+                if r.status_code != 200 or "json" not in r.headers.get("content-type", ""):
+                    logger.warning("Overpass %s -> HTTP %s", url, r.status_code)
+                    continue
+                data = r.json()
+                if data.get("remark") and "error" in data["remark"].lower():
+                    logger.warning("Overpass %s remark: %s", url, data["remark"][:200])
+                    continue
+                cache_dir.mkdir(parents=True, exist_ok=True)
+                with open(cache_file, "w", encoding="utf-8") as f:
+                    json.dump(data, f)
+                return data, url
+            except Exception as e:  # noqa: BLE001
+                logger.warning("Overpass %s failed: %s", url, e)
+        return None, None
 
-    def _resolve_state_from_district(self, district_code: str) -> Optional[str]:
-        """Try to resolve state code from district code by scanning district files."""
-        districts_dir = self.data_dir / "india_districts"
-        if not districts_dir.exists():
-            return None
-        dc = district_code.upper()
-        for f in districts_dir.glob("*.geojson"):
-            if f.name.startswith("_"):
+    def _osm_villages(self, area, ctx: dict) -> Dict[str, Any]:
+        import shapely
+        from shapely.geometry import LineString, MultiPoint, Point, mapping
+        from shapely.ops import polygonize, unary_union
+        from shapely.prepared import prep
+
+        data, endpoint = self._overpass(area)
+        if data is None:
+            return _empty("OpenStreetMap (Overpass) is unreachable right now; try again in a minute.", **ctx)
+        elements = data.get("elements", [])
+        pa = prep(area)
+
+        # 2. Real OSM village boundaries
+        boundaries = []
+        for el in elements:
+            if el.get("type") != "relation":
                 continue
-            data = self._read_file_or_none(f)
-            if not data:
+            lines = [LineString([(p["lon"], p["lat"]) for p in m["geometry"]])
+                     for m in el.get("members", [])
+                     if m.get("type") == "way" and m.get("role") in ("outer", "") and len(m.get("geometry", [])) >= 2]
+            polys = list(polygonize(lines)) if lines else []
+            if not polys:
                 continue
-            for feat in data.get("features", []):
-                props = feat.get("properties", {})
-                name = (props.get("NAME_2", "") or props.get("name", "")).upper().replace(" ", "_")
-                if dc == name or dc in name:
-                    # Extract state from filename/manifest
-                    state_slug = f.stem
-                    # Map slug -> state code
-                    slug_to_code = {
-                        "haryana": "HR", "punjab": "PB", "uttar-pradesh": "UP",
-                        "rajasthan": "RJ", "madhya-pradesh": "MP", "maharashtra": "MH",
-                        "gujarat": "GJ", "karnataka": "KA", "tamil-nadu": "TN",
-                        "kerala": "KL", "andhra-pradesh": "AP", "telangana": "TS",
-                        "west-bengal": "WB", "bihar": "BR", "jharkhand": "JH",
-                        "odisha": "OR", "chhattisgarh": "CG", "assam": "AS",
-                        "uttarakhand": "UK", "himachal-pradesh": "HP",
-                        "jammu-and-kashmir": "JK", "goa": "GA", "delhi": "DL",
-                        "chandigarh": "CH", "sikkim": "SK", "tripura": "TR",
-                        "meghalaya": "ML", "mizoram": "MZ", "manipur": "MN",
-                        "nagaland": "NL", "arunachal-pradesh": "AR",
-                        "ladakh": "LA", "puducherry": "PY", "lakshadweep": "LD",
-                        "andaman-and-nicobar": "AN", "dadra-and-nagar-haveli": "DN",
-                        "daman-and-diu": "DD",
-                    }
-                    return slug_to_code.get(state_slug)
-        return None
+            g = unary_union(polys)
+            if not pa.intersects(g):
+                continue
+            inter = g.intersection(area)
+            if inter.is_empty or inter.area < 0.5 * g.area:
+                continue
+            boundaries.append((el, inter))
+        covered = sum(g.area for _, g in boundaries) / area.area if boundaries else 0.0
+        if len(boundaries) >= 3 and covered >= 0.5:
+            feats = [self._village_feature(el, g, "osm_admin_boundary", ctx) for el, g in boundaries]
+            return self._village_fc(feats, "osm_admin_boundary", endpoint, ctx,
+                                    note=f"OpenStreetMap village boundaries cover {covered:.0%} of the area.")
+
+        # 3. Approximate: Voronoi around village/town points
+        nodes = [el for el in elements if el.get("type") == "node" and "lat" in el]
+        main = [n for n in nodes if n.get("tags", {}).get("place") in ("village", "town")]
+        pts_src = main if len([n for n in main if pa.contains(Point(n["lon"], n["lat"]))]) >= 3 else nodes
+        # de-duplicate identical coordinates
+        seen, pts = set(), []
+        for n in pts_src:
+            key = (round(n["lon"], 6), round(n["lat"], 6))
+            if key not in seen:
+                seen.add(key)
+                pts.append(n)
+        inside = [n for n in pts if pa.contains(Point(n["lon"], n["lat"]))]
+        if not inside:
+            return _empty("No OpenStreetMap villages mapped inside this area.", **ctx,
+                          overpass_endpoint=endpoint)
+        if len(pts) == 1:
+            cells = [area]
+        else:
+            env = area.envelope.buffer(0.1)
+            vor = shapely.voronoi_polygons(MultiPoint([(n["lon"], n["lat"]) for n in pts]), extend_to=env)
+            cells = list(vor.geoms)
+        feats = []
+        for n in inside:
+            p = Point(n["lon"], n["lat"])
+            cell = next((c for c in cells if c.contains(p) or c.touches(p)), None)
+            if cell is None:
+                continue
+            g = cell.intersection(area)
+            if g.is_empty:
+                continue
+            if g.geom_type == "GeometryCollection":
+                g = unary_union([x for x in g.geoms if x.geom_type in ("Polygon", "MultiPolygon")])
+            if g.geom_type == "MultiPolygon":            # keep the part containing the village point
+                g = next((x for x in g.geoms if x.contains(p)), max(g.geoms, key=lambda x: x.area))
+            feats.append(self._village_feature(n, g, "approximate_voronoi", ctx))
+        feats.sort(key=lambda f: f["properties"]["village_name"])
+        return self._village_fc(feats, "approximate_voronoi", endpoint, ctx, note=APPROX_NOTE)
+
+    @staticmethod
+    def _village_feature(el: dict, geom, boundary_type: str, ctx: dict) -> Dict[str, Any]:
+        from shapely.geometry import mapping
+
+        tags = el.get("tags", {})
+        name = tags.get("name:en") or tags.get("name") or f"Unnamed {tags.get('place', 'settlement')} {el['id']}"
+        props = {
+            "village_code": f"VIL_OSM_{el['type'][0].upper()}{el['id']}",
+            "village_name": name,
+            "name_local": tags.get("name") if tags.get("name") != name else tags.get("name:hi"),
+            "place": tags.get("place"),
+            "boundary_type": boundary_type,
+            "area_ha": round(_geodesic_area_m2(geom) / 1e4, 1),
+            "source": "OpenStreetMap contributors (ODbL)",
+            "osm_id": f"{el['type']}/{el['id']}",
+        }
+        pop = re.sub(r"[^0-9]", "", str(tags.get("population", "")))
+        if pop:
+            props["population"] = int(pop)
+        if "lat" in el:
+            props["village_point"] = [el["lon"], el["lat"]]
+        props.update({k: v for k, v in ctx.items() if v})
+        return {"type": "Feature", "id": props["village_code"], "properties": props,
+                "geometry": mapping(geom.simplify(0.0002, preserve_topology=True))}
+
+    @staticmethod
+    def _village_fc(feats, boundary_type, endpoint, ctx, note) -> Dict[str, Any]:
+        return {"type": "FeatureCollection", "features": feats,
+                "metadata": {"count": len(feats), "boundary_type": boundary_type, "note": note,
+                             "source": "OpenStreetMap contributors (ODbL) via Overpass",
+                             "overpass_endpoint": endpoint, **{k: v for k, v in ctx.items() if v}}}
+
+
+def _geodesic_area_m2(geom) -> float:
+    try:
+        from pyproj import Geod
+        return abs(Geod(ellps="WGS84").geometry_area_perimeter(geom)[0])
+    except Exception:  # noqa: BLE001
+        lat = geom.centroid.y
+        import math
+        return geom.area * (111_320 ** 2) * math.cos(math.radians(lat))
 
 
 boundary_service = BoundaryService()

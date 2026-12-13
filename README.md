@@ -1,10 +1,8 @@
 # WorldCereal India — Field-Level Crop Intelligence Platform
 
-> **SAM2 segmentation + WorldCereal (Presto + CatBoost) classification for Indian agriculture**
+> **SAM 2.1 field boundaries + a season crop-type model (TempCNN on Sentinel-1/2 time series) for Indian agriculture**
 >
-> State → District → Village → Field-click → SAM2 boundary detection → CatBoost crop classification
-
-[![DagsHub](https://img.shields.io/badge/DagsHub-Experiments-blue)](https://dagshub.com/Chandanv86/SAM2_WorldCereal_Prediction_Pipeline)
+> State → District → Tehsil → Village → click a field → SAM 2.1 boundary → rabi / kharif crop type with confidence
 
 ---
 
@@ -12,221 +10,139 @@
 
 1. [Project Overview](#project-overview)
 2. [Architecture](#architecture)
-3. [Prerequisites](#prerequisites)
-4. [Setup (Clone to Running)](#setup-clone-to-running)
-5. [Running the Platform](#running-the-platform)
-6. [ML Training & Experiments](#ml-training--experiments)
-7. [Running Tests](#running-tests)
-8. [Project Structure](#project-structure)
-9. [DagsHub & DVC (Data/Model Versioning)](#dagshub--dvc-datamodel-versioning)
-10. [Known Gaps](#known-gaps)
-11. [License / Attribution](#license--attribution)
+3. [Setup](#setup)
+4. [Running the Platform](#running-the-platform)
+5. [The Crop Model Pipeline](#the-crop-model-pipeline)
+6. [Running Tests](#running-tests)
+7. [Project Structure](#project-structure)
+8. [DVC (Model Versioning)](#dvc-model-versioning)
+9. [Known Limitations](#known-limitations)
+10. [License / Attribution](#license--attribution)
 
 ---
 
 ## Project Overview
 
-This platform provides **field-level crop type prediction** across Indian states by combining:
+- **Field boundaries:** SAM 2.1 on high-resolution imagery, with a fallback chain
+  (SAM 2.1 → classical CV → manual polygon).
+- **Crop type per field and season:** a **TempCNN** (1-D CNN over time) trained on **public field labels**
+  (WorldCereal Reference Data Module, AgriFieldNet India, CropHarvest). For each field it uses
+  27 ten-day steps ("dekads") of Sentinel-2 bands and indices, Sentinel-1 VV/VH radar and weather.
+- **Honest output:** top-3 crops, a confidence score, and an "uncertain" flag below a threshold chosen
+  for 90 % precision.
+- **Drill-down UI:** Country → State → District → Tehsil → Village → Field.
 
-- **SAM2** (Segment Anything Model 2) for high-resolution field boundary segmentation
-- **CatBoost** classifier trained on vegetation/soil indices for crop type prediction
-- **4-tier fallback chain**: SAM2 → FTW → Classical CV (SLIC) → Manual polygon
-- **Interactive drilldown UI**: Country → State → District → Village → Field
+Rabi classes: wheat, mustard, pulses (gram + lentil), berseem, potato, sugarcane, vegetable, maize,
+cotton, rice, fallow, non-crop, other. Kharif classes: rice, cotton, maize, millets (sorghum + millet),
+sesame, sugarcane, vegetable, potato, fallow, non-crop.
 
-Supported crops: `wheat`, `rice`, `mustard`, `sugarcane`, `cotton`, `bare_soil`
+Results on unseen 1° grid cells (block cross-validation, final run):
+
+| Season | macro-F1 | accuracy | confident predictions (p ≥ 0.8) |
+|---|---|---|---|
+| Rabi | 0.572 | 0.719 | 38 % of fields, 93.7 % correct |
+| Kharif | 0.587 | 0.617 | 48 % of fields, 85.8 % correct |
+
+Why the scores are what they are, with measured effect sizes: `docs/RETRAINING_PIPELINE_JOURNAL.md` §13–14.
 
 ---
 
 ## Architecture
 
 ```
-Frontend (React + Vite + Leaflet)
-       ↓ REST API
-Backend (FastAPI — unified)
-  ├── Boundary Service   → State/District/Village GeoJSON
-  ├── Imagery Service    → ESRI Wayback / Bhuvan / Sentinel-2
-  ├── Segmentation       → SAM2 / Classical CV field boundaries
-  └── Classification     → CatBoost crop prediction (24 features)
+Frontend (Vite + MapLibre GL)
+       ↓ REST
+Backend (FastAPI, :8000)
+  ├── Boundaries      → State / District / Tehsil / Village GeoJSON
+  ├── Imagery         → high-resolution chips (ESRI Wayback / Sentinel-2 fallback)
+  ├── Segmentation    → SAM 2.1 / classical CV field boundaries
+  └── Classification  → forwards to the crop service ↓
+
+Crop service (services/worldcereal_service, :8004)
+  field polygon + season
+   → CDSE openEO: Sentinel-2 dekad medians (SCL cloud mask) + Sentinel-1 VV/VH
+   → Open-Meteo daily weather → dekad GDD / rain / hot days
+   → the training preprocessing itself (scripts/training/common.py)
+   → TempCNN → top-3, confidence, uncertain flag, NDVI curve
 ```
 
 ---
 
-## Prerequisites
-
-| Tool | Version | Required For |
-|---|---|---|
-| **Python** | 3.10 – 3.12 | Backend, ML training |
-| **Node.js** | 18+ | Frontend |
-| **Git** | 2.30+ | Version control |
-| **DVC** | 3.55+ | Data/model versioning |
-
-Optional:
-- **Docker + Docker Compose** — for containerized deployment
-- **CUDA-capable GPU** — for SAM2 inference (strongly recommended)
-
----
-
-## Setup (Clone to Running)
-
-### 1. Clone the repository
+## Setup
 
 ```bash
-git clone https://dagshub.com/Chandanv86/SAM2_WorldCereal_Prediction_Pipeline.git
-cd SAM2_WorldCereal_Prediction_Pipeline
-```
-
-### 2. Pull data and models from DagsHub (via DVC)
-
-```bash
-# Install DVC if not installed
-pip install dvc[s3]
-
-# Pull all DVC-tracked files (models + reference data)
-dvc pull
-```
-
-This downloads:
-- `models/sam2/sam2.1_hiera_large.pt` (~856 MB) — SAM2 checkpoint
-- `models/catboost/best_model.cbm` (~0.6 MB) — trained CatBoost model
-- `ml_training/reference_data/` — training parquets + satellite tiles
-- Test fixtures (`tests/hasanganj_sample.tif`)
-
-### 3. Set up Python environment
-
-```bash
-# Create and activate virtual environment
+git clone <repo-url>
+cd worldcereal-india-platform
+pip install "dvc[s3]" && dvc pull          # SAM 2.1 checkpoint, sample rasters
 python -m venv .venv
-
-# Windows
-.\.venv\Scripts\activate
-
-# Linux / macOS
-source .venv/bin/activate
-
-# Install dependencies
+.\.venv\Scripts\activate                    # Linux/macOS: source .venv/bin/activate
 pip install -r requirements.txt
+pip install torch --index-url https://download.pytorch.org/whl/cpu   # or a CUDA build
+cp .env.example .env                         # then fill in your credentials
+cd frontend && npm install && cd ..
 ```
 
-### 4. Set up environment variables
+Credentials in `.env`:
+- `CDSE_CLIENT_ID` / `CDSE_CLIENT_SECRET`: free account at https://dataspace.copernicus.eu
+  (needed for the crop model's satellite time series).
+- `WORLDCEREAL_SERVICE_URL=http://localhost:8004`: where the backend finds the crop service.
 
-```bash
-# Copy the example and fill in YOUR credentials
-cp .env.example .env
-```
-
-Edit `.env` and fill in:
-- `DAGSHUB_TOKEN` — from https://dagshub.com/user/settings/tokens
-- `CDSE_CLIENT_ID` / `CDSE_CLIENT_SECRET` — from https://dataspace.copernicus.eu (free account)
-- `BHUVAN_USERNAME` / `BHUVAN_PASSWORD` — from https://bhuvan.nrsc.gov.in (optional)
-
-### 5. Set up the frontend
-
-```bash
-cd frontend
-npm install
-cd ..
-```
-
-### 6. (Optional) SAM2 with GPU
-
-```bash
-# Install PyTorch with CUDA support
-pip install torch torchvision --index-url https://download.pytorch.org/whl/cu121
-
-# Or CPU-only
-pip install torch torchvision
-```
+The crop model weights are `models/crop/tempcnn_rabi.pt` and `models/crop/tempcnn_kharif.pt`.
 
 ---
 
 ## Running the Platform
 
-### Backend (FastAPI)
-
 ```bash
-# Option A: Using the batch script (Windows)
-.\run_backend.bat
-
-# Option B: Direct command
-.\.venv\Scripts\uvicorn backend.main:app --host 0.0.0.0 --port 8000 --reload
+.\run_crop_service.bat      # crop service on :8004  (reads .env)
+.\run_backend.bat           # backend on :8000      → http://localhost:8000/docs
+.\run_frontend.bat          # UI on :5173
 ```
 
-- API Docs (Swagger): http://localhost:8000/docs
-- Health check: http://localhost:8000/health
+Or all services with Docker: `cd infra && docker compose up --build`.
 
-### Frontend (React + Vite)
-
-```bash
-# Option A: Using the batch script (Windows)
-.\run_frontend.bat
-
-# Option B: Direct command
-cd frontend && npm run dev
-```
-
-- UI: http://localhost:5173
-
-### Docker Compose (All services)
+Direct call to the crop service:
 
 ```bash
-cd infra
-docker compose up --build
+curl -X POST http://localhost:8004/classify-crop -H "Content-Type: application/json" \
+  -d '{"field_geometry": {"type":"Polygon","coordinates":[[[76.99,29.69],[77.0,29.69],[77.0,29.70],[76.99,29.70],[76.99,29.69]]]}, "year": 2025, "season": "auto"}'
 ```
+
+The first request for a field runs an openEO job (minutes); repeats come from `.cache/worldcereal`.
 
 ---
 
-## ML Training & Experiments
+## The Crop Model Pipeline
 
-All ML experiments are tracked via **DagsHub + MLflow**.
+Full step-by-step log with numbers: **`docs/RETRAINING_PIPELINE_JOURNAL.md`**.
 
-```bash
-cd ml_training
+| Step | Code |
+|---|---|
+| 1. Public labels (WorldCereal RDM, AgriFieldNet, CropHarvest) | `scripts/datasets/fetch_worldcereal_rdm.py`, `build_agrifieldnet_fields.py` |
+| 2. One legend, seasons, time windows (22,036 samples) | `scripts/datasets/harmonize_labels.py` |
+| 3. Sentinel-1/2 dekad time series from CDSE openEO (20,621 samples) | `scripts/datasets/extract_timeseries_openeo.py` |
+| 4. Weather (Open-Meteo + NASA POWER) | `scripts/datasets/fetch_meteo_*.py` |
+| 5. Assemble one long table | `scripts/datasets/assemble_timeseries.py` |
+| 6. Cleaning, gap filling, the class plan | `scripts/training/common.py` |
+| 7. Features (phenology, peak-aligned, weather) and EDA | `scripts/training/features.py`, `eda.py` |
+| 8. Feature selection and leakage tests | `scripts/training/select_features.py` |
+| 9. Models: CatBoost, Presto + CatBoost (WorldCereal recipe), TempCNN, Transformer | `train_catboost.py`, `presto_embed.py`, `train_temporal.py`, `temporal_nets.py` |
+| 10. Comparison, ensemble, unknown threshold | `scripts/training/compare.py` |
+| 11. GPU training run | `notebooks/02_colab_training_pipeline.ipynb` (run 2, prepared: `03_colab_run2.ipynb`) |
+| 12. Serving | `services/worldcereal_service/crop_model.py`, `app.py` |
 
-# Install ML-specific dependencies
-pip install -r requirements.txt
-
-# Run individual experiments (each logs to DagsHub/MLflow)
-python experiments/exp1_baseline_global_model.py
-python experiments/exp2_catboost_india_scratch.py
-python experiments/exp3_catboost_india_finetune.py
-python experiments/exp4_hyperparam_sweep_depth.py
-python experiments/exp5_hyperparam_sweep_lr_iterations.py
-python experiments/exp6_class_imbalance_handling.py
-python experiments/exp7_feature_ablation.py
-python experiments/exp8_regional_spatial_cv.py
-python experiments/exp9_temporal_robustness.py
-python experiments/exp10_ordered_vs_plain_boosting.py
-python experiments/exp11_soil_aware_retraining.py
-python experiments/exp12_real_data_retraining.py
-
-# Run all experiments at once (PowerShell)
-.\run_all_experiments.ps1
-
-# Select the best model and save to models/catboost/
-python select_best_model.py
-
-# Retrain with soil features
-python retrain_catboost_with_soil.py
-```
-
-View experiment results at: https://dagshub.com/Chandanv86/SAM2_WorldCereal_Prediction_Pipeline.mlflow
+Evaluation is **spatial**: folds are whole 1° grid cells, so no field is tested next to its training
+neighbours. A leave-one-dataset-out check is also reported.
 
 ---
 
 ## Running Tests
 
 ```bash
-# Install test dependencies
-pip install pytest numpy geopandas shapely scikit-learn scikit-image
-
-# Run all tests
 pytest tests/ -v
-
-# Run specific test suites
-pytest tests/services/ -v          # Service unit tests
-pytest tests/ml/ -v                # ML experiment tests
-pytest tests/test_end_to_end_vision.py -v  # E2E segmentation test
 ```
+
+See `tests/README.md` for what each file covers.
 
 ---
 
@@ -234,130 +150,56 @@ pytest tests/test_end_to_end_vision.py -v  # E2E segmentation test
 
 ```
 .
-├── backend/                        # Unified FastAPI backend (production architecture)
-│   ├── main.py                     # App entry point — mounts all routers
-│   ├── config.py                   # Pydantic settings (loads .env)
-│   ├── routers/                    # API route handlers
-│   │   ├── boundaries.py           # State/District/Village drill-down endpoints
-│   │   ├── classification.py       # CatBoost crop prediction endpoint
-│   │   ├── imagery.py              # Satellite imagery tile endpoint
-│   │   └── segmentation.py         # SAM2/CV field segmentation endpoint
-│   └── services/                   # Business logic layer
-│       ├── boundary_service.py     # GeoJSON loading + spatial queries
-│       ├── catboost_service.py     # CatBoost inference + feature extraction
-│       ├── imagery_service.py      # Imagery fetching + caching
-│       ├── segmentation_service.py # SAM2 + Classical CV segmentation
-│       └── vision_segmentation.py  # Computer vision segmentation (OpenCV/SLIC)
-│
-├── frontend/                       # React + Vite + Leaflet interactive map UI
-│   ├── src/
-│   │   ├── App.jsx                 # Root component
-│   │   ├── main.jsx                # Entry point
-│   │   ├── components/             # Map, Sidebar, Selectors, Editors
-│   │   ├── api/client.js           # Backend API client
-│   │   └── state/appStore.js       # Zustand state management
-│   └── package.json
-│
-├── services/                       # Microservices (Docker-based)
-│   ├── boundary_service/           # State/district/village GeoJSON service
-│   ├── imagery_service/            # ESRI/Bhuvan/Sentinel-2 imagery clients
-│   ├── segmentation_service/       # SAM2 + FTW + Classical CV segmentation
-│   ├── worldcereal_service/        # Presto + CatBoost classification
-│   └── orchestrator/               # Celery workflow orchestration
-│
-├── ml_training/                    # ML experiment pipeline
-│   ├── experiments/                # 12 CatBoost experiment scripts
-│   ├── evaluation/                 # Metrics + evaluation utilities
-│   ├── reference_data/             # Training data (DVC-tracked)
-│   ├── dagshub_config.py           # DagsHub/MLflow tracking setup
-│   ├── select_best_model.py        # Auto-select best experiment model
-│   └── retrain_catboost_with_soil.py
-│
-├── models/                         # Model checkpoints (DVC-tracked)
-│   ├── catboost/best_model.cbm     # Trained CatBoost classifier
-│   └── sam2/sam2.1_hiera_large.pt  # SAM2 checkpoint (~856MB)
-│
-├── infra/                          # Infrastructure configs
-│   ├── docker-compose.yml          # Local dev stack
-│   ├── k8s/                        # Kubernetes manifests (sketch)
-│   └── terraform/                  # Terraform config (placeholder)
-│
-├── scripts/                        # Dev utilities and data processing
-├── tests/                          # Unit + integration tests
-├── docs/                           # Architecture docs, specs, experiment results
-│
-├── .env.example                    # Environment template (copy to .env)
-├── .gitignore                      # Git exclusions
-├── .dvc/                           # DVC configuration
-├── requirements.txt                # Python dependencies
-├── run_backend.bat                 # Windows: start backend
-├── run_frontend.bat                # Windows: start frontend
-└── setup_environment.bat           # Windows: bootstrap dev environment
+├── backend/                     FastAPI backend (boundaries, imagery, segmentation, classification proxy)
+├── frontend/                    Vite + MapLibre GL drill-down map UI
+├── services/
+│   ├── worldcereal_service/     crop service: crop_model.py (TempCNN serving), app.py, data_fetch.py (CDSE login),
+│   │                            presto_inference.py + presto_vendor/ (Presto, for the model comparison only)
+│   ├── segmentation_service/    SAM 2.1 + classical CV runners, polygon post-processing
+│   ├── boundary_service/        boundary GeoJSON service
+│   ├── imagery_service/         imagery clients
+│   └── orchestrator/            Celery workflow
+├── scripts/
+│   ├── datasets/                label collection, CDSE extraction, weather, assembly
+│   ├── training/                preprocessing, features, EDA, selection, training, comparison
+│   └── build_india_boundaries.py, download_adm3.py, split_adm3_by_district.py, download_presto_weights.py
+├── notebooks/                   01 experiment walkthrough, 02 Colab GPU run, 03 Colab run 2 (prepared)
+├── models/                      crop/ (TempCNN), sam2/ (checkpoint, sample tiles), presto/
+├── tests/                       unit tests
+├── docs/RETRAINING_PIPELINE_JOURNAL.md
+├── infra/                       docker-compose, k8s and terraform sketches
+└── run_backend.bat, run_crop_service.bat, run_frontend.bat, setup_environment.bat
 ```
 
 ---
 
-## DagsHub & DVC (Data/Model Versioning)
+## DVC (Model Versioning)
 
-Large files (model checkpoints, satellite tiles, training data) are **NOT** stored in Git.
-They are version-controlled using **DVC** with **DagsHub Storage** as the remote.
-
-### How it works
-
-```
-Git tracks:  code, configs, .dvc pointer files
-DVC tracks:  .cbm, .pt, .tif, .parquet → stored on DagsHub Storage
-```
-
-### Key commands
+Large files (checkpoints, rasters) are not in Git; DVC keeps pointer files.
 
 ```bash
-# Pull all data/models after cloning
-dvc pull
-
-# Check what's tracked by DVC
-dvc status
-
-# After training a new model, track it
-dvc add models/catboost/best_model.cbm
-git add models/catboost/best_model.cbm.dvc models/catboost/.gitignore
-git commit -m "Update CatBoost model"
-dvc push
-git push
+dvc pull                                      # after cloning
+dvc add models/crop/tempcnn_rabi.pt models/crop/tempcnn_kharif.pt   # after retraining
+git add models/crop/*.dvc && git commit -m "Update crop models" && dvc push
 ```
 
 ---
 
-## Known Gaps
+## Known Limitations
 
-> For the full gap analysis, see [`docs/PLAN.md`](docs/PLAN.md).
-
-| # | Gap | Status |
-|---|---|---|
-| 1 | Boundary data (village-level GeoJSON) | Partial — Haryana districts + some villages available |
-| 2 | Vector tiles (tippecanoe/Martin) | Not implemented — uses raw GeoJSON |
-| 3 | ESRI Wayback licensing | Unresolved — gated by `USE_ESRI_WAYBACK=false` |
-| 4 | Bhuvan imagery client | Interface stub only |
-| 5 | SAM2 checkpoint + GPU | ✅ Checkpoint downloadable; GPU recommended |
-| 6 | FTW fallback (Tier 2) | Not implemented |
-| 7 | openEO async + ERA5/DEM | Synchronous only |
-| 8 | Band-stacking preprocessing | ✅ Fallback feature extractor implemented |
-| 9 | Presto model | ✅ Handcrafted fallback extractor implemented |
-| 10 | CatBoost `.cbm` model | ✅ Trained via experiments pipeline |
-| 11 | Orchestrator (Celery vs Temporal) | Celery (sufficient for now) |
-| 12 | India ground-truth data | ✅ Synthetic reference data generated |
-| 13 | Production infra | Sketched, not hardened |
-| 14 | PolygonEditor map binding | Stub |
+| Area | Status |
+|---|---|
+| Kharif training data | Mostly Pakistan (India: 128 samples, all rice); treat kharif outside rice belts with care |
+| Look-alike crops | Gram/lentil and sorghum/millet are reported as groups (pulses, millets) |
+| Tiny fields | Fields under ~0.1 ha mix with neighbours at 10 m; confidence is lower |
+| Crop requests | Synchronous; first request per field waits for an openEO job |
+| Field boundaries | No ground-truth evaluation of SAM 2.1 boundaries yet |
+| ESRI imagery | Licence unresolved, gated by `USE_ESRI_WAYBACK=false` |
 
 ---
 
 ## License / Attribution
 
-This project references but does not bundle:
-- **SAM2** (Meta AI, Apache 2.0)
-- **FTW baselines** (Fields of The World)
-- **Presto/WorldCereal** (ESA/NASA Harvest)
-- **CatBoost** (Apache 2.0)
-- Government/ISRO/ESA open data sources
-
-> **ESRI World Imagery is NOT open** — see Gap #3.
+Uses but does not bundle: **SAM 2.1** (Meta AI, Apache 2.0), **Presto** (NASA Harvest, MIT),
+**WorldCereal Reference Data** (ESA), **AgriFieldNet** (Radiant Earth), **CropHarvest**,
+Copernicus Sentinel data (CDSE), Open-Meteo and NASA POWER weather.

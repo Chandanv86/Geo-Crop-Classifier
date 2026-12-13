@@ -23,12 +23,13 @@ class Settings(BaseSettings):
     PROJECT_ROOT: Path = PROJECT_ROOT
     DATA_DIR: Path = PROJECT_ROOT / "services" / "boundary_service" / "data"
     MODELS_DIR: Path = PROJECT_ROOT / "models"
-    CATBOOST_MODEL_PATH: Path = PROJECT_ROOT / "models" / "catboost" / "best_model.cbm"
-    FEATURE_NAMES_PATH: Path = PROJECT_ROOT / "models" / "catboost" / "real_feature_names.json"
     SAM2_CHECKPOINT: Path = PROJECT_ROOT / "models" / "sam2" / "sam2.1_hiera_large.pt"
     SAMPLE_TIFF_PATH: Path = PROJECT_ROOT / "models" / "sam2" / "karnal_short.tif"
     IMAGERY_CACHE_DIR: Path = PROJECT_ROOT / ".cache" / "imagery"
     
+    # Season crop model (services/worldcereal_service, POST /classify-crop); /api/classify-field forwards there.
+    WORLDCEREAL_SERVICE_URL: str = "http://localhost:8004"
+
     # Settings & Feature flags
     USE_ESRI_WAYBACK: bool = False
     CORS_ORIGINS: list[str] = ["*"]

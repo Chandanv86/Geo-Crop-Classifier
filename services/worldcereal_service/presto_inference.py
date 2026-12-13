@@ -1,88 +1,266 @@
 """
-Presto embedding extraction / FALLBACK handcrafted feature extractor.
+Monthly time series -> 128-dim Presto embeddings.
 
-(PLAN.md Part 6.3 / SAM2-adjacent WorldCereal chat, Presto math sections)
+Used by scripts/training/presto_embed.py to test the WorldCereal recipe (Presto embeddings -> CatBoost)
+against our engineered features and the TempCNN on the same real labels and folds. Not used for serving.
 
-IMPLEMENTATION STATUS:
-  - Real Presto: NOT available — the `presto` package from
-    github.com/WorldCereal/presto-worldcereal is not pip-installable in a
-    standard way, and requires specific torch versions + checkpoint files
-    not publicly released in a stable format as of 2026-09.
-  - FALLBACK: Handcrafted feature extractor that computes per-pixel monthly
-    NDVI/NDWI/SAR statistics + phenological curve metrics, producing a
-    feature vector of the same dimensionality (128) that CatBoost can train
-    on. Every usage is tagged with embedding_source="handcrafted_fallback".
+Two backends, selected with the EMBEDDING_BACKEND env var:
 
-# FALLBACK: not real Presto embeddings — see docstring above.
-# This distinction MUST survive into DagsHub run parameters.
+  "presto"      Real Presto encoder (Tseng et al. 2023, NASA Harvest, MIT licence),
+                vendored in ./presto_vendor with the official pretrained checkpoint
+                (models/presto/presto_default.pt; fetch it with
+                scripts/download_presto_weights.py). Runs on CPU.
+  "handcrafted" Deterministic spectral/temporal features with the same 128-dim
+                shape (the earlier stand-in; kept so old experiments reproduce).
+  "auto"        (default) Presto if torch + checkpoint are available, otherwise
+                handcrafted, with a warning.
+
+The active backend is exposed as EMBEDDING_SOURCE ("presto" or
+"handcrafted_fallback") and should be logged with every prediction/run.
+
+Input contract, shape (N_samples, T months, 12):
+  channels 0-9  : Sentinel-2 L2A B02,B03,B04,B05,B06,B07,B08,B8A,B11,B12 as
+                  surface reflectance in [0, 1]
+  channels 10-11: Sentinel-1 VV, VH backscatter in dB
+  NaN marks a missing observation (cloud, no acquisition); Presto masks those
+  tokens instead of seeing fake zeros.
+
+Note: this is the *pretrained* Presto (self-supervised on global data), not the
+WorldCereal-fine-tuned variant. Its embeddings are general-purpose; the crop
+knowledge comes from the classifier trained on top of them.
 """
 from __future__ import annotations
 
-import os
 import logging
+import os
+from typing import Optional
 
 import numpy as np
 
 logger = logging.getLogger(__name__)
 
-PRESTO_CHECKPOINT_PATH = os.getenv("PRESTO_CHECKPOINT_PATH", "models/presto/presto_worldcereal.pt")
+_PROJECT_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+PRESTO_CHECKPOINT_PATH = os.getenv(
+    "PRESTO_WEIGHTS_PATH",
+    os.path.join(_PROJECT_ROOT, "models", "presto", "presto_default.pt"),
+)
+if not os.path.isabs(PRESTO_CHECKPOINT_PATH):
+    PRESTO_CHECKPOINT_PATH = os.path.join(_PROJECT_ROOT, PRESTO_CHECKPOINT_PATH)
 
-# Feature dimension — matches Presto's 128-dim output so CatBoost experiments
-# don't need to change their column expectations.
 EMBEDDING_DIM = 128
 
-# Which embedding source is active — logged as an MLflow param on every run.
+# Which embedding source produced the most recent output; log this with results.
 EMBEDDING_SOURCE = "handcrafted_fallback"
 
+# ---------------------------------------------------------------------------
+# Presto input layout and normalisation (copied from the official
+# presto/dataops/pipelines/s1_s2_era5_srtm.py so inputs match pre-training).
+# ---------------------------------------------------------------------------
+PRESTO_BANDS = [
+    "VV", "VH",
+    "B2", "B3", "B4", "B5", "B6", "B7", "B8", "B8A", "B11", "B12",
+    "temperature_2m", "total_precipitation",
+    "elevation", "slope",
+    "NDVI",
+]
+_S1 = slice(0, 2)
+_S2 = slice(2, 12)
+_ERA5 = slice(12, 14)
+_SRTM = slice(14, 16)
+_NDVI = 16
+_B4, _B8 = 4, 8  # positions of B4 / B8 inside PRESTO_BANDS
 
-def _try_load_real_presto():
-    """Attempt to load the real Presto model. Returns None if unavailable."""
+# Presto groups; mirrors presto_vendor.BANDS_GROUPS_IDX (kept local so the
+# token-count helper works without importing torch).
+_GROUPS = {
+    "S1": [0, 1], "S2_RGB": [2, 3, 4], "S2_Red_Edge": [5, 6, 7],
+    "S2_NIR_10m": [8], "S2_NIR_20m": [9], "S2_SWIR": [10, 11],
+    "ERA5": [12, 13], "SRTM": [14, 15], "NDVI": [16],
+}
+NUM_DW_CLASSES = 9  # Dynamic World value 9 == "missing" -> token masked
+
+_presto_encoder = None
+_presto_load_error: Optional[str] = None
+
+
+def _load_presto_encoder():
+    """Load the vendored Presto encoder once. Returns None if unavailable."""
+    global _presto_encoder, _presto_load_error
+    if _presto_encoder is not None or _presto_load_error is not None:
+        return _presto_encoder
     try:
-        # Try the WorldCereal fork first
-        from presto import Presto
-        if os.path.exists(PRESTO_CHECKPOINT_PATH):
-            model = Presto.load_pretrained(PRESTO_CHECKPOINT_PATH)
-            model.eval()
-            logger.info("Real Presto model loaded successfully!")
-            return model
-        else:
-            logger.warning(f"Presto checkpoint not found at {PRESTO_CHECKPOINT_PATH}")
-            return None
-    except ImportError:
-        logger.info("Presto package not installed — using handcrafted fallback features")
+        import torch
+        from presto_vendor import Presto
+    except ImportError as e:
+        _presto_load_error = f"torch/presto_vendor not importable: {e}"
         return None
-    except Exception as e:
-        logger.warning(f"Failed to load real Presto: {e} — using handcrafted fallback")
-        return None
-
-
-def extract_embeddings(pixel_timeseries: np.ndarray) -> np.ndarray:
-    """
-    Extract embeddings from pixel time series data.
-
-    pixel_timeseries: shape (N_pixels, T=12, C) where C includes:
-      - S2 bands: B02, B03, B04, B05, B06, B07, B08, B8A, B11, B12 (indices 0-9)
-      - S1 bands: VV, VH (indices 10-11)
-      Total C=12 for S1+S2 only (no ERA5/DEM in this reduced pipeline).
-
-    Returns: (N_pixels, 128) feature vectors.
-
-    # FALLBACK: not real Presto embeddings — handcrafted spectral/temporal
-    # features. See module docstring for why and what would be needed for
-    # real Presto.
-    """
-    real_model = _try_load_real_presto()
-    if real_model is not None:
-        global EMBEDDING_SOURCE
-        EMBEDDING_SOURCE = "presto"
-        # Wire real Presto forward pass here if model loads
-        # (left as placeholder since real package API is unavailable)
-        raise NotImplementedError(
-            "Real Presto model loaded but forward-pass wiring not implemented. "
-            "This is a good sign — the package exists. Wire the actual "
-            "tensor plumbing here."
+    if not os.path.exists(PRESTO_CHECKPOINT_PATH):
+        _presto_load_error = (
+            f"Presto checkpoint missing at {PRESTO_CHECKPOINT_PATH}; "
+            "run scripts/download_presto_weights.py"
         )
+        return None
+    model = Presto.construct()
+    state = torch.load(PRESTO_CHECKPOINT_PATH, map_location="cpu")
+    model.load_state_dict(state)
+    model.eval()
+    _presto_encoder = model.encoder
+    logger.info("Loaded Presto encoder from %s", PRESTO_CHECKPOINT_PATH)
+    return _presto_encoder
 
+
+def resolve_backend(backend: Optional[str] = None) -> str:
+    """Return "presto" or "handcrafted" for the requested/configured backend."""
+    backend = (backend or os.getenv("EMBEDDING_BACKEND", "auto")).lower()
+    if backend == "handcrafted":
+        return "handcrafted"
+    encoder = _load_presto_encoder()
+    if encoder is not None:
+        return "presto"
+    if backend == "presto":
+        raise RuntimeError(f"EMBEDDING_BACKEND=presto but Presto is unavailable: {_presto_load_error}")
+    logger.warning("Presto unavailable (%s); using handcrafted fallback features", _presto_load_error)
+    return "handcrafted"
+
+
+def to_presto_input(
+    pixel_timeseries: np.ndarray,
+    era5: Optional[np.ndarray] = None,
+    srtm: Optional[np.ndarray] = None,
+):
+    """
+    Convert the (N, T, 12) service tensor into Presto's normalised (N, T, 17)
+    input plus a mask of the same shape (1 = missing / masked).
+
+    era5: optional (N, T, 2) [temperature_2m in K, total_precipitation in m]
+    srtm: optional (N, 2) [elevation m, slope degrees]
+    Absent auxiliary inputs are masked, which Presto was pre-trained to handle.
+    """
+    ts = np.asarray(pixel_timeseries, dtype=np.float32)
+    if ts.ndim != 3 or ts.shape[2] != 12:
+        raise ValueError(f"Expected (N, T, 12) S2+S1 tensor, got {ts.shape}")
+    N, T, _ = ts.shape
+    x = np.zeros((N, T, len(PRESTO_BANDS)), dtype=np.float32)
+    missing = np.ones_like(x, dtype=bool)
+
+    s2 = ts[:, :, :10]
+    s1 = ts[:, :, 10:12]
+
+    # S1: Presto normalises dB as (x + 25) / 25.
+    x[:, :, _S1] = (s1 + 25.0) / 25.0
+    missing[:, :, _S1] = np.isnan(s1)
+
+    # S2: Presto divides L2A digital numbers by 1e4 == reflectance in [0, 1].
+    # A time step's optical bands are kept or dropped together.
+    s2_missing = np.isnan(s2).any(axis=2, keepdims=True)
+    x[:, :, _S2] = s2
+    missing[:, :, _S2] = np.broadcast_to(s2_missing, (N, T, 10))
+
+    if era5 is not None:
+        era5 = np.asarray(era5, dtype=np.float32)
+        x[:, :, 12] = (era5[:, :, 0] - 272.15) / 35.0
+        x[:, :, 13] = era5[:, :, 1] / 0.03
+        missing[:, :, _ERA5] = np.isnan(era5)
+    if srtm is not None:
+        srtm = np.asarray(srtm, dtype=np.float32)
+        x[:, :, 14] = (srtm[:, 0] / 2000.0)[:, None]
+        x[:, :, 15] = (srtm[:, 1] / 50.0)[:, None]
+        missing[:, :, _SRTM] = np.isnan(srtm)[:, None, :]
+
+    b4, b8 = x[:, :, _B4], x[:, :, _B8]
+    with np.errstate(invalid="ignore", divide="ignore"):
+        ndvi = np.where((b8 + b4) > 0, (b8 - b4) / (b8 + b4), 0.0)
+    x[:, :, _NDVI] = ndvi
+    missing[:, :, _NDVI] = s2_missing[:, :, 0]
+
+    x = np.where(missing, 0.0, x).astype(np.float32)
+    return x, missing.astype(np.float32)
+
+
+def _masked_token_counts(mask: np.ndarray) -> np.ndarray:
+    """Number of masked EO tokens per pixel, using Presto's grouping rules."""
+    count = np.zeros(mask.shape[0], dtype=np.int64)
+    for name, idx in _GROUPS.items():
+        group = mask[:, :, idx].max(axis=2)  # (N, T)
+        if name == "SRTM":
+            group = group[:, :1]  # static: one token
+        count += group.sum(axis=1).astype(np.int64)
+    return count
+
+
+def valid_observation_counts(pixel_timeseries: np.ndarray) -> dict:
+    """How many months have optical / radar data, per pixel."""
+    ts = np.asarray(pixel_timeseries)
+    return {
+        "s2_months": (~np.isnan(ts[:, :, :10]).any(axis=2)).sum(axis=1),
+        "s1_months": (~np.isnan(ts[:, :, 10:12]).any(axis=2)).sum(axis=1),
+    }
+
+
+def _extract_presto(pixel_timeseries, latlons, start_month, era5, srtm, batch_size=2048):
+    import torch
+
+    encoder = _load_presto_encoder()
+    x, mask = to_presto_input(pixel_timeseries, era5=era5, srtm=srtm)
+    N, T, _ = x.shape
+    if T > encoder.max_sequence_length:
+        raise ValueError(f"Presto supports at most {encoder.max_sequence_length} time steps, got {T}")
+
+    latlons = np.asarray(latlons, dtype=np.float32)
+    if latlons.ndim == 1:
+        latlons = np.broadcast_to(latlons, (N, 2))
+    if latlons.shape != (N, 2):
+        raise ValueError(f"latlons must be (2,) or (N, 2) [lat, lon], got {latlons.shape}")
+
+    dw = np.full((N, T), NUM_DW_CLASSES, dtype=np.int64)  # Dynamic World not used -> masked
+    out = np.zeros((N, EMBEDDING_DIM), dtype=np.float32)
+
+    # Presto drops masked tokens by reshaping, so every item in a batch must
+    # have the same number of masked tokens. Batch pixels by that count.
+    counts = _masked_token_counts(mask)
+    with torch.no_grad():
+        for c in np.unique(counts):
+            idx = np.flatnonzero(counts == c)
+            for s in range(0, len(idx), batch_size):
+                b = idx[s:s + batch_size]
+                emb = encoder(
+                    torch.from_numpy(x[b]),
+                    dynamic_world=torch.from_numpy(dw[b]),
+                    latlons=torch.from_numpy(np.ascontiguousarray(latlons[b])),
+                    mask=torch.from_numpy(mask[b]),
+                    month=int(start_month),
+                    eval_task=True,
+                )
+                out[b] = emb.cpu().numpy()
+    return out
+
+
+def extract_embeddings(
+    pixel_timeseries: np.ndarray,
+    latlons: Optional[np.ndarray] = None,
+    start_month: int = 0,
+    era5: Optional[np.ndarray] = None,
+    srtm: Optional[np.ndarray] = None,
+    backend: Optional[str] = None,
+) -> np.ndarray:
+    """
+    pixel_timeseries: (N, T, 12) per the module contract (NaN = missing).
+    latlons: (2,) or (N, 2) [lat, lon] in degrees. Required for Presto.
+    start_month: 0-based calendar month of time step 0 (0 = January).
+
+    Returns (N, 128) float32. Sets EMBEDDING_SOURCE.
+    """
+    global EMBEDDING_SOURCE
+    chosen = resolve_backend(backend)
+    if chosen == "presto":
+        if latlons is None:
+            raise ValueError("Presto needs latlons ([lat, lon] per pixel or one pair for all)")
+        if not 0 <= int(start_month) < 12:
+            raise ValueError("start_month must be in 0..11")
+        EMBEDDING_SOURCE = "presto"
+        return _extract_presto(pixel_timeseries, latlons, start_month, era5, srtm)
+
+    EMBEDDING_SOURCE = "handcrafted_fallback"
     return _extract_handcrafted_features(pixel_timeseries)
 
 
@@ -110,7 +288,7 @@ def _extract_handcrafted_features(pixel_timeseries: np.ndarray) -> np.ndarray:
       11. Cross-sensor: NDVI-VV correlation, NDVI-VH correlation (2 features)
       12. Band ratios and indices: SWIR/NIR mean, Red/Green mean (2 features)
       13. Temporal autocorrelation lag-1 for NDVI and VV (2 features)
-      14. Padding to reach 128 (2 features, zeros)
+      14. Padding to reach 128 (columns 118-127, 10 features, always zero)
     """
     N, T, C = pixel_timeseries.shape
     features = np.zeros((N, EMBEDDING_DIM), dtype=np.float32)

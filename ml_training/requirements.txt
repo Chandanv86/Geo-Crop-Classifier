@@ -1,8 +1,0 @@
-dagshub==0.3.35
-mlflow==2.16.2
-catboost==1.2.7
-scikit-learn==1.5.2
-pandas==2.2.3
-numpy==1.26.4
-pyarrow==17.0.0
-dvc[s3]==3.55.2

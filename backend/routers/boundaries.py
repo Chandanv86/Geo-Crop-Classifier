@@ -35,16 +35,21 @@ def get_tehsils(
 @router.get("/tehsils/{tehsil_code}/villages")
 def get_villages_by_tehsil(
     tehsil_code: str,
-    bbox: Optional[str] = Query(None, description="minx,miny,maxx,maxy bounding box for Overpass fetch"),
+    district_code: Optional[str] = Query(None, description="Clip the tehsil to this district (e.g. NAGAUR)"),
+    state_code: Optional[str] = Query(None, description="State code (e.g. RJ)"),
+    bbox: Optional[str] = Query(None, description="minx,miny,maxx,maxy, used only if the tehsil code is unknown"),
 ) -> Dict[str, Any]:
-    """Returns village boundaries for the given tehsil code (e.g. TEH_KARNAL)."""
-    return boundary_service.get_villages(tehsil_code=tehsil_code, bbox=bbox)
+    """Villages of a tehsil (e.g. TEH_RJ_JAYAL). metadata.boundary_type says whether the polygons are
+    official, OpenStreetMap boundaries, or approximate Voronoi areas around OSM village points."""
+    return boundary_service.get_villages(tehsil_code=tehsil_code, district_code=district_code,
+                                         state_code=state_code, bbox=bbox)
 
 
 @router.get("/districts/{district_code}/villages")
 def get_villages(
     district_code: str,
+    state_code: Optional[str] = Query(None, description="State code (e.g. HR)"),
     bbox: Optional[str] = Query(None, description="minx,miny,maxx,maxy bounding box filter"),
 ) -> Dict[str, Any]:
-    """Returns all village boundaries for the given district code (e.g. KARNAL)."""
-    return boundary_service.get_villages(district_code=district_code, bbox=bbox)
+    """Villages of a whole district (e.g. KARNAL). Large districts can take a while on first call."""
+    return boundary_service.get_villages(district_code=district_code, state_code=state_code, bbox=bbox)

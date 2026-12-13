@@ -45,15 +45,14 @@ def segment_field_task(self, geotiff_path: str, lat: float, lon: float):
 @celery_app.task(bind=True, max_retries=1)
 def classify_field_task(self, field_bbox: list, year: int):
     """
-    GAP: worldcereal_service/app.py's /classify-field route itself still
-    raises NotImplementedError (README Gaps #8-9) — this task will surface
-    that error until those are fixed. Left wired up so the orchestration
-    shape is complete and only the leaf implementation needs finishing.
+    Calls worldcereal_service /classify-field: openEO S1/S2 dekad time series
+    + weather -> TempCNN season crop model. The first call for a field
+    triggers an openEO request (minutes); repeats hit the service's disk cache.
     """
     resp = httpx.post(
         f"{WORLDCEREAL_SERVICE_URL}/classify-field",
         json={"field_bbox": field_bbox, "year": year},
-        timeout=600,  # openEO jobs can be slow — see data_fetch.py gap notes
+        timeout=900,  # openEO jobs can take minutes on a cold cache
     )
     resp.raise_for_status()
     return resp.json()

@@ -5,7 +5,7 @@ Orchestrates all platform services:
 1. Boundary Service (State -> District -> Village drilldown)
 2. Imagery Service (High-res GeoTIFF chip fetching)
 3. Segmentation Service (SAM2 + FTW + Classical CV + Batch parcel generation)
-4. Classification Service (CatBoost model on 24 physical features)
+4. Classification (forwards to the season crop model in services/worldcereal_service)
 """
 from __future__ import annotations
 
@@ -28,7 +28,6 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from backend.config import settings
 from backend.routers import boundaries, classification, imagery, segmentation
-from backend.services.catboost_service import catboost_service
 
 # Configure logging
 logging.basicConfig(
@@ -42,15 +41,7 @@ logger = logging.getLogger("backend.main")
 async def lifespan(app: FastAPI):
     """Startup & shutdown lifecycle hooks."""
     logger.info("Initializing WorldCereal India Unified Backend...")
-    # Preload CatBoost model
-    try:
-        catboost_service.load()
-        if catboost_service.is_ready:
-            logger.info("CatBoost crop classification model ready.")
-        else:
-            logger.warning("CatBoost model running in heuristic fallback mode.")
-    except Exception as e:
-        logger.error(f"Error during CatBoost model initialization: {e}")
+    logger.info("Crop classification is served by %s", settings.WORLDCEREAL_SERVICE_URL)
     yield
     logger.info("Shutting down WorldCereal India Backend.")
 
@@ -79,8 +70,7 @@ def health_check() -> Dict[str, Any]:
         "status": "healthy",
         "version": settings.VERSION,
         "models": {
-            "catboost_ready": catboost_service.is_ready,
-            "catboost_model_path": str(settings.CATBOOST_MODEL_PATH),
+            "crop_service_url": settings.WORLDCEREAL_SERVICE_URL,
             "sam2_checkpoint_exists": settings.SAM2_CHECKPOINT.exists(),
         },
         "data": {
